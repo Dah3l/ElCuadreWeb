@@ -120,6 +120,7 @@ interface CuadreDao {
     @Update suspend fun updateShift(s: Shift)
 
     @Query("SELECT * FROM sales ORDER BY createdAt DESC") fun sales(): Flow<List<Sale>>
+    @Query("SELECT * FROM sale_items ORDER BY saleId, id") fun saleItems(): Flow<List<SaleItem>>
     @Insert suspend fun insertSale(s: Sale): Long
     @Insert suspend fun insertSaleItems(items: List<SaleItem>)
 

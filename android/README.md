@@ -25,6 +25,17 @@ Todo se guarda en el teléfono, sin internet ni cuentas.
 - Vender por calculadora de precio: el dependiente escribe el precio y salen los productos que cuestan exactamente eso, escoge el adecuado y la cantidad con +/−. Buscar por nombre queda como alternativa. Efectivo/Transferencia siempre visibles en botones grandes; la moneda va escondida en un selector CUP/USD.
 - Confirmación de venta (y gasto) con el total y el método de pago destacados en grande, líneas con precio por unidad y total por producto.
 
+## Pulido 0.4.0
+
+Diseño revisado contra POS open source (KindiTill, LovelyPOS, OpenPocket POS): lista tocable para añadir, badge/stepper de cantidad, categorías, carrito siempre visible con total y botón flotante de venta. Sin copiar código.
+
+- Caja: cada apartado (efectivo/transferencia CUP y USD) trae resumen de ventas del turno y botón «Ver historial de ventas»: ventas agrupadas por venta con fecha, hora, empleado, método, productos, cantidad, precio por unidad y total por línea.
+- Turnos anteriores: el dueño ve todos los turnos y puede abrir el historial completo o por efectivo/transferencia CUP de cualquiera; un dependiente solo ve los suyos.
+- Menú hamburguesa solo se abre tocando el icono ☰ (sin gesto de deslizar). Botón flotante «Vender» abajo a la derecha en todas las pantallas menos Vender.
+- Ganancia y costo solo los ve el dueño (Hoy, Vender e Inventario).
+- Al cerrar un turno la sesión se cierra automáticamente y vuelve el PIN.
+- Vender sin calculadora inApp: lista de productos con búsqueda por nombre o por precio (teclado numérico del teléfono), filtros Todos / Más vendidos / categorías, tocar para añadir, carrito claro encima del cobro, efectivo/transferencia siempre visibles y moneda en selector.
+
 Pendiente bloque siguiente: fiados, reportes día/semana/mes, respaldo exportable, conteo por denominaciones.
 
 ## Compilar
