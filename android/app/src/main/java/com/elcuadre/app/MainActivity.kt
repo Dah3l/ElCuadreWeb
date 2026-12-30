@@ -11,6 +11,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,6 +37,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -417,6 +420,43 @@ private fun VoidDialog(title: String, body: String, onDismiss: () -> Unit, onCon
 }
 
 // ---------------------------------------------------------------------------
+// Notificaciones flotantes: toast abajo, se va solo a los 7 s o al deslizar.
+// ---------------------------------------------------------------------------
+
+private data class FlashMsg(val id: Long, val text: String)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BoxScope.FlashToast(text: String, onDismiss: () -> Unit) {
+    val swipe = rememberSwipeToDismissBoxState()
+    LaunchedEffect(swipe.currentValue) {
+        if (swipe.currentValue != SwipeToDismissBoxValue.Settled) onDismiss()
+    }
+    LaunchedEffect(Unit) {
+        delay(7_000)
+        onDismiss()
+    }
+    SwipeToDismissBox(
+        state = swipe,
+        backgroundContent = {},
+        modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 12.dp).fillMaxWidth()
+    ) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = Night,
+            shadowElevation = 8.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Check, null, tint = Mango, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(text, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Navegación
 // ---------------------------------------------------------------------------
 
@@ -512,13 +552,13 @@ private fun App(dao: CuadreDao) {
     val settings by dao.settings().collectAsStateWithLifecycle(emptyList())
     var user by remember { mutableStateOf<Employee?>(null) }
     var tab by remember { mutableStateOf("Hoy") }
-    var message by remember { mutableStateOf("") }
+    var flash by remember { mutableStateOf<FlashMsg?>(null) }
     var confirmLogout by remember { mutableStateOf(false) }
     var moreOpen by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
-    fun say(text: String) { message = text }
+    fun say(text: String) { flash = FlashMsg(System.nanoTime(), text) }
 
     if (employees.isEmpty()) {
         CreateOwnerScreen { name, pin ->
@@ -560,26 +600,29 @@ private fun App(dao: CuadreDao) {
         },
         bottomBar = { AppBottomBar(tab = tab, onSelect = { tab = it }, onMore = { moreOpen = true }) }
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            if (message.isNotBlank()) {
-                Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    BannerNote(message, Icons.Filled.Check, MentaSoft, Menta)
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    when (tab) {
+                        "Hoy" -> TodayScreen(openShift, shiftSales, shiftExpenses, products, countedSales, usd, isOwner) { tab = it }
+                        "Vender" -> SellScreen(products, countedItems, openShift, current, dao, usd, rate, ::say)
+                        "Inventario" -> InventoryScreen(products, current, dao, ::say)
+                        "Gastos" -> ExpensesScreen(expenses, openShift, current, dao, usd, rate, ::say)
+                        "Caja" -> CashScreen(openShift, shifts, sales, expenses, saleItems, current, dao, usd, ::say,
+                            onClosed = { tab = "Hoy"; user = null }) { text ->
+                            val intent = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }
+                            context.startActivity(Intent.createChooser(intent, "Compartir cierre"))
+                        }
+                        "Ajustes" -> if (isOwner) SettingsScreen(employees, settings, current, dao, ::say)
+                                     else TodayScreen(openShift, shiftSales, shiftExpenses, products, countedSales, usd, false) { tab = it }
+                        else -> TodayScreen(openShift, shiftSales, shiftExpenses, products, countedSales, usd, isOwner) { tab = it }
+                    }
                 }
             }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                when (tab) {
-                    "Hoy" -> TodayScreen(openShift, shiftSales, shiftExpenses, products, countedSales, usd, isOwner) { tab = it }
-                    "Vender" -> SellScreen(products, countedItems, openShift, current, dao, usd, rate, ::say)
-                    "Inventario" -> InventoryScreen(products, current, dao, ::say)
-                    "Gastos" -> ExpensesScreen(expenses, openShift, current, dao, usd, rate, ::say)
-                    "Caja" -> CashScreen(openShift, shifts, sales, expenses, saleItems, current, dao, usd, ::say,
-                        onClosed = { tab = "Hoy"; user = null }) { text ->
-                        val intent = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }
-                        context.startActivity(Intent.createChooser(intent, "Compartir cierre"))
-                    }
-                    "Ajustes" -> if (isOwner) SettingsScreen(employees, settings, current, dao, ::say)
-                                 else TodayScreen(openShift, shiftSales, shiftExpenses, products, countedSales, usd, false) { tab = it }
-                    else -> TodayScreen(openShift, shiftSales, shiftExpenses, products, countedSales, usd, isOwner) { tab = it }
+            // Toast flotante encima del contenido, justo sobre la barra inferior.
+            flash?.let { f ->
+                key(f.id) {
+                    FlashToast(f.text) { if (flash?.id == f.id) flash = null }
                 }
             }
         }
@@ -678,6 +721,16 @@ private fun LoginScreen(employees: List<Employee>, dao: CuadreDao, onLogin: (Emp
 
 private data class QuickAction(val label: String, val icon: ImageVector, val tint: Color, val bg: Color, val route: String)
 
+private data class Kpi(val title: String, val value: String, val icon: ImageVector, val tint: Color, val bg: Color, val route: String)
+
+@Composable
+private fun KpiRow(tiles: List<Kpi>, go: (String) -> Unit) {
+    // Cada fila reparte el ancho entre sus tarjetas. Si solo hay una, ocupa todo el ancho.
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+        tiles.forEach { k -> KpiTile(k.title, k.value, k.icon, k.tint, k.bg, Modifier.weight(1f)) { go(k.route) } }
+    }
+}
+
 @Composable
 private fun TodayScreen(
     shift: Shift?,
@@ -699,58 +752,46 @@ private fun TodayScreen(
         QuickAction("Inventario", Icons.Filled.Inventory2, Menta, MentaSoft, "Inventario"),
         if (isOwner) QuickAction("Ajustes", Icons.Filled.Settings, Night, Track, "Ajustes") else null
     )
+    // Primera fila: ventas (y ganancia si es dueño). Sin ganancia, la de ventas ocupa todo el ancho.
+    val topTiles = buildList {
+        add(Kpi("Ventas CUP", money(shiftSales.filter { it.currency == "CUP" }.sumOf { it.totalCents }),
+            Icons.Filled.ShoppingCart, Menta, MentaSoft, "Caja"))
+        if (isOwner) add(Kpi("Ganancia (CUP)", money(profitCup), Icons.Filled.TrendingUp, Menta, MentaSoft, "Caja"))
+    }
+    val restTiles = buildList {
+        add(Kpi("Efectivo CUP", money(shiftSales.filter { it.currency == "CUP" && it.payment == "EFECTIVO" }.sumOf { it.totalCents }),
+            Icons.Filled.Payments, Menta, MentaSoft, "Caja"))
+        add(Kpi("Transferencia CUP", money(shiftSales.filter { it.currency == "CUP" && it.payment == "TRANSFERENCIA" }.sumOf { it.totalCents }),
+            Icons.Filled.AccountBalanceWallet, Sky, SkySoft, "Caja"))
+        if (usd) add(
+            if (isOwner) Kpi("Ventas USD", money(shiftSales.filter { it.currency == "USD" }.sumOf { it.totalCents }, "USD"),
+                Icons.Filled.AttachMoney, MangoText, MangoSoft, "Caja")
+            else Kpi("Efectivo USD", money(shiftSales.filter { it.currency == "USD" && it.payment == "EFECTIVO" }.sumOf { it.totalCents }, "USD"),
+                Icons.Filled.AttachMoney, MangoText, MangoSoft, "Caja")
+        )
+        add(Kpi("Gastos CUP", money(shiftExpenses.filter { it.currency == "CUP" }.sumOf { it.amountCents }),
+            Icons.Filled.Receipt, Coral, CoralSoft, "Gastos"))
+    }
+
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item {
-            if (shift == null) {
-                Panel(tint = MangoSoft, borderColor = Mango) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconBubble(Icons.Filled.AccountBalanceWallet, MangoText, Color.White)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Abre tu turno", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink)
-                            Text("Así cada venta y cada peso queda a nombre del turno.", color = Muted, fontSize = 13.sp)
-                        }
+        if (shift == null) item {
+            Panel(tint = MangoSoft, borderColor = Mango) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconBubble(Icons.Filled.AccountBalanceWallet, MangoText, Color.White)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Abre tu turno", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink)
+                        Text("Así cada venta y cada peso queda a nombre del turno.", color = Muted, fontSize = 13.sp)
                     }
-                    Spacer(Modifier.height(12.dp))
-                    PrimaryButton("Abrir turno", Icons.Filled.AccountBalanceWallet) { go("Caja") }
                 }
-            } else {
-                Panel(tint = Night, borderColor = Night) {
-                    Text("Turno de ${shift.employeeName}", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                    Text("Desde ${fmtDate(shift.openedAt)}", color = OnNightMuted, fontSize = 13.sp)
-                }
+                Spacer(Modifier.height(12.dp))
+                PrimaryButton("Abrir turno", Icons.Filled.AccountBalanceWallet) { go("Caja") }
             }
         }
 
         item { SectionHeader("Resumen del turno") }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                KpiTile("Ventas CUP", money(shiftSales.filter { it.currency == "CUP" }.sumOf { it.totalCents }),
-                    Icons.Filled.ShoppingCart, Menta, MentaSoft, Modifier.weight(1f)) { go("Caja") }
-                if (isOwner) KpiTile("Ganancia (CUP)", money(profitCup), Icons.Filled.TrendingUp, Menta, MentaSoft, Modifier.weight(1f)) { go("Caja") }
-                else if (usd) KpiTile("Ventas USD", money(shiftSales.filter { it.currency == "USD" }.sumOf { it.totalCents }, "USD"),
-                    Icons.Filled.AttachMoney, MangoText, MangoSoft, Modifier.weight(1f)) { go("Caja") }
-                else Spacer(Modifier.weight(1f))
-            }
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                KpiTile("Efectivo CUP", money(shiftSales.filter { it.currency == "CUP" && it.payment == "EFECTIVO" }.sumOf { it.totalCents }),
-                    Icons.Filled.Payments, Menta, MentaSoft, Modifier.weight(1f)) { go("Caja") }
-                KpiTile("Transferencia CUP", money(shiftSales.filter { it.currency == "CUP" && it.payment == "TRANSFERENCIA" }.sumOf { it.totalCents }),
-                    Icons.Filled.AccountBalanceWallet, Sky, SkySoft, Modifier.weight(1f)) { go("Caja") }
-            }
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (usd) KpiTile(if (isOwner) "Ventas USD" else "Efectivo USD",
-                    money(shiftSales.filter { it.currency == "USD" && (isOwner || it.payment == "EFECTIVO") }.sumOf { it.totalCents }, "USD"),
-                    Icons.Filled.AttachMoney, MangoText, MangoSoft, Modifier.weight(1f)) { go("Caja") }
-                else Spacer(Modifier.weight(1f))
-                KpiTile("Gastos CUP", money(shiftExpenses.filter { it.currency == "CUP" }.sumOf { it.amountCents }),
-                    Icons.Filled.Receipt, Coral, CoralSoft, Modifier.weight(1f)) { go("Gastos") }
-            }
-        }
+        item { KpiRow(topTiles, go) }
+        restTiles.chunked(2).forEach { pair -> item { KpiRow(pair, go) } }
 
         if (low.isNotEmpty()) item {
             Panel(tint = MangoSoft, borderColor = Mango, onClick = { go("Inventario") }) {
@@ -798,9 +839,11 @@ private fun TodayScreen(
 }
 
 // ---------------------------------------------------------------------------
-// Vender
+// Vender: buscador único arriba, cuadrícula de productos en el centro y
+// una barra de carrito fija abajo. El carrito completo se revisa en una hoja.
 // ---------------------------------------------------------------------------
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SellScreen(
     products: List<Product>,
@@ -813,8 +856,7 @@ private fun SellScreen(
     say: (String) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
-    var searchByPrice by remember { mutableStateOf(false) }
-    var filter by remember { mutableStateOf("Todos") }
+    var category by remember { mutableStateOf("Todos") }
     var cart by remember { mutableStateOf<Map<Long, Double>>(emptyMap()) }
     var payment by remember { mutableStateOf("EFECTIVO") }
     var currencyChoice by remember { mutableStateOf("CUP") }
@@ -827,61 +869,55 @@ private fun SellScreen(
     val canUsd = usd && rate > 0
     val currency = if (canUsd) currencyChoice else "CUP"
 
+    val byId = products.associateBy { it.id }
     val categories = products.map { it.category }.distinct().sorted()
     val soldQty = saleItems.groupBy { it.productId }.mapValues { entry -> entry.value.sumOf { it.quantity } }
-    val searched = products.filter { product ->
-        if (query.isBlank()) true
-        else if (searchByPrice) {
-            // La búsqueda por precio siempre usa CUP, la moneda base de los precios.
-            val cents = parseMoney(query)
-            cents > 0 && product.priceCents == cents
-        } else product.name.contains(query, true) || product.category.contains(query, true)
+
+    // Un solo buscador: texto busca por nombre o categoría; un número también busca por precio exacto en CUP.
+    val q = query.trim()
+    val priceCup = if (q.isNotEmpty()) parseMoney(q) else 0L
+    val visible = products.filter { p ->
+        (category == "Todos" || category == "Más vendidos" || p.category == category) &&
+            (q.isEmpty() || p.name.contains(q, true) || p.category.contains(q, true) || (priceCup > 0 && p.priceCents == priceCup))
+    }.let { list ->
+        if (category == "Más vendidos") list.sortedByDescending { soldQty[it.id] ?: 0.0 }
+        else list.sortedBy { it.name.lowercase() }
     }
-    val visible = when (filter) {
-        "Todos" -> searched.sortedBy { it.name.lowercase() }
-        "Más vendidos" -> searched.sortedByDescending { soldQty[it.id] ?: 0.0 }
-        else -> searched.filter { it.category == filter }.sortedBy { it.name.lowercase() }
-    }
-    val totalCup = cart.entries.sumOf { (id, qty) -> Math.round((products.firstOrNull { it.id == id }?.priceCents ?: 0) * qty) }
-    val cost = cart.entries.sumOf { (id, qty) -> Math.round((products.firstOrNull { it.id == id }?.costCents ?: 0) * qty) }
+
+    val totalCup = cart.entries.sumOf { (id, qty) -> Math.round((byId[id]?.priceCents ?: 0L) * qty) }
+    val cost = cart.entries.sumOf { (id, qty) -> Math.round((byId[id]?.costCents ?: 0L) * qty) }
     val total = chargeFor(totalCup, currency, rate)
     val cartCount = cart.values.sum()
 
+    fun setQty(id: Long, qty: Double) {
+        cart = if (qty <= 0) cart - id else cart + (id to qty)
+    }
+
     Column(Modifier.fillMaxSize()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (shift == null) {
-                BannerNote("Abre un turno en Caja antes de vender. Puedes mirar productos, pero no cobrar.", Icons.Filled.Warning, MangoSoft, MangoText)
+                BannerNote("Abre un turno en Caja para poder cobrar. Puedes ver productos mientras tanto.", Icons.Filled.Warning, MangoSoft, MangoText)
             } else if (usd && rate <= 0) {
                 BannerNote("Falta la tasa del día. Pide al dueño fijarla en Ajustes para cobrar en USD.", Icons.Filled.Warning, MangoSoft, MangoText)
             }
-            Segmented(
-                listOf(
-                    Triple(false, "Por nombre", Icons.Filled.Search),
-                    Triple(true, "Por precio (CUP)", Icons.Filled.AttachMoney)
-                ),
-                selected = searchByPrice,
-                onSelect = { searchByPrice = it; query = "" }
-            )
             OutlinedTextField(
                 value = query,
-                onValueChange = { value -> query = if (searchByPrice) value.filter { it.isDigit() || it == '.' || it == ',' }.take(9) else value },
-                label = { Text(if (searchByPrice) "Precio exacto en CUP, ej. 250" else "Nombre o categoría") },
-                placeholder = { Text(if (searchByPrice) "Escribe el precio" else "Ej. pan, jugo, comida") },
+                onValueChange = { query = it },
+                placeholder = { Text("Buscar por nombre o precio") },
                 singleLine = true,
-                shape = FieldShape,
+                shape = RoundedCornerShape(16.dp),
                 leadingIcon = { Icon(Icons.Filled.Search, null, tint = Muted) },
                 trailingIcon = if (query.isNotBlank()) ({
-                    IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Clear, "Limpiar", tint = Muted) }
+                    IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Clear, "Limpiar búsqueda", tint = Muted) }
                 }) else null,
-                keyboardOptions = KeyboardOptions(keyboardType = if (searchByPrice) KeyboardType.Decimal else KeyboardType.Text),
-                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Night, focusedLabelColor = Night, cursorColor = Night),
+                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Night, cursorColor = Night),
                 modifier = Modifier.fillMaxWidth()
             )
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Todos", "Más vendidos").plus(categories).forEach { name ->
                     FilterChip(
-                        selected = filter == name,
-                        onClick = { filter = name },
+                        selected = category == name,
+                        onClick = { category = name },
                         label = { Text(name) },
                         colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Night, selectedLabelColor = Color.White)
                     )
@@ -889,132 +925,146 @@ private fun SellScreen(
             }
         }
 
-        LazyColumn(
-            Modifier.weight(1f),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            item { Text("${visible.size} producto(s) · toca uno para añadirlo", color = Muted, fontSize = 12.sp) }
-            if (visible.isEmpty()) item {
+        if (visible.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                 EmptyState(
-                    Icons.Filled.Search, "No aparece ningún producto",
-                    if (searchByPrice && query.isNotBlank()) "Ningún producto cuesta ${money(parseMoney(query))}. Revisa el precio o busca por nombre."
-                    else "Prueba con otro nombre, otra categoría o añade el producto en Inventario."
+                    Icons.Filled.Search, "No encuentro ese producto",
+                    if (priceCup > 0) "Ningún producto cuesta ${money(priceCup)}. Prueba con el nombre." else "Prueba con otra palabra o añádelo en Inventario."
                 )
             }
-            items(visible) { product ->
-                val qty = cart[product.id] ?: 0.0
-                val low = product.stock <= product.minStock
-                Panel(
-                    tint = if (qty > 0) MentaSoft else Color.White,
-                    borderColor = if (qty > 0) Menta else Line,
-                    onClick = { cart = cart + (product.id to qty + 1) }
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(product.name, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(visible, key = { it.id }) { product ->
+                    val qty = cart[product.id] ?: 0.0
+                    val inCart = qty > 0
+                    val low = product.stock <= product.minStock
+                    Card(
+                        onClick = { setQty(product.id, qty + 1) },
+                        shape = CardShape,
+                        colors = CardDefaults.cardColors(containerColor = if (inCart) MentaSoft else Color.White),
+                        border = BorderStroke(1.dp, if (inCart) Menta else Line),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(Modifier.padding(12.dp)) {
+                            Row(verticalAlignment = Alignment.Top) {
+                                Text(
+                                    product.name, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Ink,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+                                )
+                                if (inCart) Box(
+                                    Modifier.size(26.dp).clip(CircleShape).background(Night),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(trimNum(qty), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                }
+                            }
+                            Spacer(Modifier.height(4.dp))
                             Text(
-                                "${product.category} · quedan ${trimNum(product.stock)} ${product.unit}" +
-                                    if (filter == "Más vendidos" && (soldQty[product.id] ?: 0.0) > 0) " · vendidos ${trimNum(soldQty[product.id] ?: 0.0)}" else "",
+                                if (low) "Quedan ${trimNum(product.stock)} ${product.unit}" else product.category,
                                 color = if (low) MangoText else Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(10.dp))
                             Pill(money(chargeFor(product.priceCents, currency, rate), currency), fg = Night, bg = MangoSoft)
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        if (qty > 0) {
-                            QtyStepper(
-                                qty,
-                                onMinus = { cart = cart.toMutableMap().apply { val next = qty - 1; if (next <= 0) remove(product.id) else put(product.id, next) } },
-                                onPlus = { cart = cart + (product.id to qty + 1) }
-                            )
-                        } else {
-                            Button(
-                                onClick = { cart = cart + (product.id to 1.0) },
-                                shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Night, contentColor = Color.White)
-                            ) {
-                                Icon(Icons.Filled.Add, null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Añadir", fontWeight = FontWeight.SemiBold)
-                            }
                         }
                     }
                 }
             }
         }
 
-        // Cobro fijo abajo: la lista nunca queda detrás.
+        // Barra de carrito fija abajo: siempre visible, sin tapar productos.
         Surface(
             color = Color.White,
             shadowElevation = 12.dp,
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (cart.isEmpty()) "Carrito vacío" else "${trimNum(cartCount)} producto(s) en el carrito",
+                        color = Muted, fontSize = 12.sp, maxLines = 1
+                    )
+                    Text(
+                        if (cart.isEmpty()) money(0, currency) else money(total, currency),
+                        fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Button(
+                    onClick = { cartOpen = true },
+                    enabled = cart.isNotEmpty(),
+                    shape = ButtonShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = Mango, contentColor = Night, disabledContainerColor = Track, disabledContentColor = Muted),
+                    modifier = Modifier.height(50.dp)
+                ) {
+                    Icon(Icons.Filled.ShoppingCart, null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Revisar y cobrar", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+
+    if (cartOpen) ModalBottomSheet(onDismissRequest = { cartOpen = false }, containerColor = Crema) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            SectionHeader("Carrito", "Ajusta cantidades y revisa antes de cobrar")
+
+            cart.entries.forEach { (id, qty) ->
+                val product = byId[id] ?: return@forEach
+                Panel {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(product.name, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                "${money(chargeFor(product.priceCents, currency, rate), currency)} c/u",
+                                color = Muted, fontSize = 12.sp
+                            )
+                        }
+                        QtyStepper(qty, onMinus = { setQty(id, qty - 1) }, onPlus = { setQty(id, qty + 1) })
+                    }
+                    Text(
+                        "Subtotal: ${money(chargeFor(Math.round(product.priceCents * qty), currency, rate), currency)}",
+                        color = Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.align(Alignment.End)
+                    )
+                }
+            }
+
+            if (cart.isEmpty()) EmptyState(Icons.Filled.ShoppingCart, "Carrito vacío", "Toca un producto para añadirlo.")
+
+            if (cart.isNotEmpty()) {
+                Segmented(
+                    listOf(
+                        Triple("EFECTIVO", "Efectivo", Icons.Filled.Payments),
+                        Triple("TRANSFERENCIA", "Transferencia", Icons.Filled.AccountBalanceWallet)
+                    ),
+                    selected = payment,
+                    onSelect = { payment = it }
+                )
+                if (canUsd) Segmented(
+                    listOf(Triple("CUP", "CUP", null), Triple("USD", "USD", null)),
+                    selected = currency,
+                    onSelect = { currencyChoice = it }
+                )
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Row(
-                        Modifier.weight(1f).clickable(enabled = cart.isNotEmpty()) { cartOpen = !cartOpen },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(Icons.Filled.ShoppingCart, null, tint = Night, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            if (cart.isEmpty()) "Carrito vacío" else "Carrito · ${trimNum(cartCount)} producto(s)",
-                            fontWeight = FontWeight.Bold, color = Ink
-                        )
-                        if (cart.isNotEmpty()) {
-                            Spacer(Modifier.width(4.dp))
-                            Icon(if (cartOpen) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp, null, tint = Muted)
-                        }
-                    }
-                    if (cart.isNotEmpty()) TextButton(onClick = { confirmClear = true }) { Text("Vaciar", color = Coral) }
+                    Text("Total", color = Muted, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    Text(money(total, currency), fontWeight = FontWeight.Bold, fontSize = 26.sp, color = Ink)
                 }
-
-                if (cartOpen && cart.isNotEmpty()) {
-                    Column(Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        cart.entries.forEach { (id, qty) ->
-                            val product = products.firstOrNull { it.id == id }
-                            if (product != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("${product.name} × ${trimNum(qty)}", fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("${money(chargeFor(product.priceCents, currency, rate), currency)} c/u", color = Muted, fontSize = 12.sp)
-                                }
-                                QtyStepper(
-                                    qty,
-                                    onMinus = { cart = cart.toMutableMap().apply { val next = qty - 1; if (next <= 0) remove(id) else put(id, next) } },
-                                    onPlus = { cart = cart + (id to qty + 1) }
-                                )
-                                Text(money(chargeFor(Math.round(product.priceCents * qty), currency, rate), currency), fontWeight = FontWeight.Bold, color = Ink)
-                            }
-                        }
-                    }
-                }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Segmented(
-                        listOf(
-                            Triple("EFECTIVO", "Efectivo", Icons.Filled.Payments),
-                            Triple("TRANSFERENCIA", "Transferencia", Icons.Filled.AccountBalanceWallet)
-                        ),
-                        selected = payment,
-                        onSelect = { payment = it },
-                        modifier = Modifier.weight(if (canUsd) 2f else 1f)
-                    )
-                    if (canUsd) Segmented(
-                        listOf(Triple("CUP", "CUP", null), Triple("USD", "USD", null)),
-                        selected = currency,
-                        onSelect = { currencyChoice = it },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                Column {
-                    Text("Total a cobrar", color = Muted, fontSize = 12.sp)
-                    Text(money(total, currency), fontWeight = FontWeight.Bold, fontSize = 26.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (user.role == "DUENO") Text("Ganancia bruta: ${money(totalCup - cost)} CUP", color = Muted, fontSize = 12.sp)
-                }
-                PrimaryButton("Cobrar · ${paymentLabel(payment)}", Icons.Filled.Check, enabled = shift != null && cart.isNotEmpty()) { confirmSale = true }
+                if (user.role == "DUENO") Text("Ganancia bruta: ${money(totalCup - cost)} CUP", color = Muted, fontSize = 12.sp)
+                PrimaryButton("Cobrar · ${paymentLabel(payment)}", Icons.Filled.Check, enabled = shift != null) { confirmSale = true }
+                if (shift == null) Text("Abre un turno en Caja para cobrar.", color = MangoText, fontSize = 12.sp)
+                SecondaryButton("Vaciar carrito", Icons.Filled.Delete, danger = true) { confirmClear = true }
             }
         }
     }
@@ -1025,11 +1075,11 @@ private fun SellScreen(
         confirmLabel = "Sí, vaciar",
         danger = true,
         onDismiss = { confirmClear = false },
-        onConfirm = { confirmClear = false; cart = emptyMap() }
+        onConfirm = { confirmClear = false; cart = emptyMap(); cartOpen = false }
     )
     if (confirmSale && shift != null) {
         val lines = cart.entries.mapNotNull { (id, qty) ->
-            products.firstOrNull { it.id == id }?.let { prod ->
+            byId[id]?.let { prod ->
                 "• ${prod.name} × ${trimNum(qty)}  —  ${money(chargeFor(prod.priceCents, currency, rate), currency)} c/u  =  ${money(chargeFor(Math.round(prod.priceCents * qty), currency, rate), currency)}"
             }
         }.joinToString("\n")
@@ -1054,13 +1104,13 @@ private fun SellScreen(
                         exchangeRateCents = saleRate, totalCupCents = saleCupTotal
                     )
                     val items = cart.entries.mapNotNull { (id, qty) ->
-                        products.firstOrNull { it.id == id }?.let { prod ->
+                        byId[id]?.let { prod ->
                             SaleItem(saleId = 0, productId = prod.id, productName = prod.name, quantity = qty, priceCents = prod.priceCents, costCents = prod.costCents)
                         }
                     }
                     try {
                         dao.recordSale(sale, items, user.name, user.id, System.currentTimeMillis())
-                        cart = emptyMap(); query = ""
+                        cart = emptyMap(); query = ""; cartOpen = false
                         say("Venta guardada por ${money(total, saleCurrency)} en ${paymentLabel(payment).lowercase()} a nombre de ${user.name}.")
                     } catch (e: IllegalStateException) {
                         // La transacción se revierte completa: no queda venta ni stock descontado a medias.
@@ -1662,12 +1712,12 @@ private fun CashScreen(
                 }
                 Spacer(Modifier.height(8.dp))
                 if (itemShift.closedAt != null) {
-                    val diff = (itemShift.countedCupCents ?: 0) - (itemShift.expectedCupCents ?: 0)
+                    val diff = (itemShift.countedCupCents ?: 0L) - (itemShift.expectedCupCents ?: 0L)
                     Text(
-                        "Cerrado ${fmtDate(itemShift.closedAt)} · esperado ${money(itemShift.expectedCupCents ?: 0)} · contado ${money(itemShift.countedCupCents ?: 0)} · diferencia ${money(diff)}",
+                        "Cerrado ${fmtDate(itemShift.closedAt)} · esperado ${money(itemShift.expectedCupCents ?: 0L)} · contado ${money(itemShift.countedCupCents ?: 0L)} · diferencia ${money(diff)}",
                         color = if (diff == 0L) Menta else Coral, fontSize = 12.sp
                     )
-                    Text("Transferencias CUP ${money(itemShift.transferCupCents ?: 0)} · USD ${money(itemShift.transferUsdCents ?: 0, "USD")}", color = Muted, fontSize = 12.sp)
+                    Text("Transferencias CUP ${money(itemShift.transferCupCents ?: 0L)} · USD ${money(itemShift.transferUsdCents ?: 0L, "USD")}", color = Muted, fontSize = 12.sp)
                     if (itemShift.note.isNotBlank()) Text(itemShift.note, color = Muted, fontSize = 12.sp)
                 }
                 Text(
