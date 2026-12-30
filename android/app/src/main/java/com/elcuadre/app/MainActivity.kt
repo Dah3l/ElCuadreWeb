@@ -59,13 +59,25 @@ private fun ConfirmDialog(
     body: String,
     confirmLabel: String,
     danger: Boolean = false,
+    highlight: String? = null,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title, fontWeight = FontWeight.Bold) },
-        text = { Text(body) },
+        text = {
+            Column {
+                if (highlight != null) {
+                    Text(
+                        highlight, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Accent,
+                        modifier = Modifier.fillMaxWidth().background(AccentSoft, RoundedCornerShape(12.dp)).padding(14.dp)
+                    )
+                    Spacer(Modifier.height(10.dp))
+                }
+                Text(body)
+            }
+        },
         confirmButton = {
             Button(
                 onClick = onConfirm,
@@ -114,11 +126,64 @@ private fun App(dao: CuadreDao) {
     val shiftSales = sales.filter { it.shiftId == openShift?.id }
     val shiftExpenses = expenses.filter { it.shiftId == openShift?.id }
 
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet {
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
+                    Text("El Cuadre", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text("${current.name} · ${if (current.role == "DUENO") "Dueño" else "Dependiente"}", color = Color.Gray, fontSize = 13.sp)
+                    Text(
+                        if (openShift == null) "Sin turno abierto" else "Turno de ${openShift!!.employeeName}",
+                        color = if (openShift == null) Warn else Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                    )
+                }
+                HorizontalDivider()
+                Spacer(Modifier.height(8.dp))
+                @Composable fun drawerItem(name: String, hint: String) {
+                    NavigationDrawerItem(
+                        label = {
+                            Column {
+                                Text(name, fontWeight = if (tab == name) FontWeight.Bold else FontWeight.Normal)
+                                Text(hint, color = Color.Gray, fontSize = 12.sp)
+                            }
+                        },
+                        selected = tab == name,
+                        onClick = { tab = name; scope.launch { drawerState.close() } },
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+                    )
+                }
+                Text("Principal", color = Color.Gray, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, top = 6.dp, bottom = 2.dp))
+                drawerItem("Hoy", "Resumen del turno y accesos")
+                drawerItem("Vender", "Cobrar por precio, rápido")
+                Text("Negocio", color = Color.Gray, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, top = 10.dp, bottom = 2.dp))
+                drawerItem("Inventario", "Productos y stock")
+                drawerItem("Gastos", "Salidas del turno")
+                drawerItem("Caja", "Abrir, cerrar e historial de turnos")
+                if (current.role == "DUENO") {
+                    Text("Administración", color = Color.Gray, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, top = 10.dp, bottom = 2.dp))
+                    drawerItem("Ajustes", "Empleados y dueños")
+                }
+                Spacer(Modifier.weight(1f))
+                HorizontalDivider()
+                NavigationDrawerItem(
+                    label = { Text("Salir") },
+                    selected = false,
+                    onClick = { scope.launch { drawerState.close() }; confirmLogout = true },
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+            }
+        }
+    ) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                    Text("☰", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Ink)
+                }
                 Column(Modifier.weight(1f)) {
-                    Text("El Cuadre", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text(if (tab == "Hoy") "El Cuadre" else tab, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Ink)
                     Text(
                         if (openShift == null) "Sin turno abierto · ${current.name}" else "Turno de ${openShift!!.employeeName} desde ${fmtDate(openShift!!.openedAt)}",
                         color = if (openShift == null) Warn else Accent, fontSize = 13.sp
@@ -130,19 +195,10 @@ private fun App(dao: CuadreDao) {
                 Spacer(Modifier.height(6.dp))
                 Text(message, color = Accent, fontSize = 13.sp, modifier = Modifier.background(AccentSoft, RoundedCornerShape(10.dp)).padding(10.dp).fillMaxWidth())
             }
-            Spacer(Modifier.height(10.dp))
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // Ajustes solo existe en la vista del dueño.
-                val tabs = if (current.role == "DUENO") listOf("Hoy", "Vender", "Inventario", "Gastos", "Caja", "Ajustes")
-                           else listOf("Hoy", "Vender", "Inventario", "Gastos", "Caja")
-                tabs.forEach { name ->
-                    FilterChip(selected = tab == name, onClick = { tab = name }, label = { Text(name) })
-                }
-            }
         }
         Box(Modifier.weight(1f)) {
             when (tab) {
-                "Hoy" -> Today(openShift, shiftSales, shiftExpenses, products, sales, expenses) { tab = it }
+                "Hoy" -> Today(openShift, shiftSales, shiftExpenses, products, sales, expenses, current.role == "DUENO") { tab = it }
                 "Vender" -> Sell(products, openShift, current, dao, ::say)
                 "Inventario" -> Inventory(products, current, dao, ::say)
                 "Gastos" -> Expenses(shiftExpenses, expenses, openShift, current, dao, ::say)
@@ -151,10 +207,11 @@ private fun App(dao: CuadreDao) {
                     context.startActivity(Intent.createChooser(intent, "Compartir cierre"))
                 }
                 "Ajustes" -> if (current.role == "DUENO") Settings(employees, current, dao, ::say)
-                             else Today(openShift, shiftSales, shiftExpenses, products, sales, expenses) { tab = it }
-                else -> Today(openShift, shiftSales, shiftExpenses, products, sales, expenses) { tab = it }
+                             else Today(openShift, shiftSales, shiftExpenses, products, sales, expenses, false) { tab = it }
+                else -> Today(openShift, shiftSales, shiftExpenses, products, sales, expenses, current.role == "DUENO") { tab = it }
             }
         }
+    }
     }
     if (confirmLogout) ConfirmDialog(
         title = "¿Salir de tu sesión?",
@@ -239,8 +296,11 @@ private fun Field(label: String, value: String, pin: Boolean = false, number: Bo
 private fun MoneyField(label: String, value: String, onChange: (String) -> Unit) = Field(label, value, number = true, onChange = onChange)
 
 @Composable
-private fun Stat(title: String, value: String, modifier: Modifier = Modifier) {
-    Card(modifier, colors = CardDefaults.cardColors(containerColor = Color.White)) {
+private fun Stat(title: String, value: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+    Card(
+        if (onClick != null) modifier.clickable { onClick() } else modifier,
+        colors = CardDefaults.cardColors(containerColor = Color.White)
+    ) {
         Column(Modifier.padding(14.dp)) {
             Text(title, color = Color.Gray, fontSize = 12.sp)
             Text(value, fontWeight = FontWeight.Bold, fontSize = 18.sp)
@@ -249,7 +309,7 @@ private fun Stat(title: String, value: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Today(shift: Shift?, shiftSales: List<Sale>, shiftExpenses: List<Expense>, products: List<Product>, sales: List<Sale>, expenses: List<Expense>, go: (String) -> Unit) {
+private fun Today(shift: Shift?, shiftSales: List<Sale>, shiftExpenses: List<Expense>, products: List<Product>, sales: List<Sale>, expenses: List<Expense>, isOwner: Boolean, go: (String) -> Unit) {
     val low = products.filter { it.stock <= it.minStock }
     val profitCup = shiftSales.filter { it.currency == "CUP" }.sumOf { it.totalCents - it.costCents } - shiftExpenses.filter { it.currency == "CUP" }.sumOf { it.amountCents }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -257,50 +317,72 @@ private fun Today(shift: Shift?, shiftSales: List<Sale>, shiftExpenses: List<Exp
             if (shift == null) {
                 Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE8C7))) {
                     Column(Modifier.padding(16.dp)) {
-                        Text("Abre un turno para empezar a vender", fontWeight = FontWeight.Bold)
-                        Text("Así cada venta y cada peso queda amarrado al empleado del turno.")
-                        Spacer(Modifier.height(8.dp))
-                        Button(onClick = { go("Caja") }) { Text("Abrir turno") }
+                        Text("Abre un turno para empezar a vender", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        Text("Así cada venta y cada peso queda amarrado al empleado del turno.", color = Color.Gray)
+                        Spacer(Modifier.height(10.dp))
+                        Button(onClick = { go("Caja") }, Modifier.fillMaxWidth().height(54.dp)) { Text("Abrir turno", fontSize = 17.sp) }
                     }
                 }
+            } else {
+                Button(onClick = { go("Vender") }, Modifier.fillMaxWidth().height(64.dp)) {
+                    Text("VENDER", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                }
+                Text("Acceso rápido: escribe el precio y escoge el producto.", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+        item { Text("Resumen del turno", fontWeight = FontWeight.Bold, fontSize = 18.sp) }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Stat("Ventas del turno CUP", money(shiftSales.filter { it.currency == "CUP" }.sumOf { it.totalCents }), Modifier.weight(1f)) { go("Caja") }
+                Stat("Ganancia CUP", money(profitCup), Modifier.weight(1f)) { go("Caja") }
             }
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Stat("Ventas del turno", money(shiftSales.filter { it.currency == "CUP" }.sumOf { it.totalCents }), Modifier.weight(1f))
-                Stat("Ganancia CUP", money(profitCup), Modifier.weight(1f))
+                Stat("Efectivo CUP", money(shiftSales.filter { it.currency == "CUP" && it.payment == "EFECTIVO" }.sumOf { it.totalCents }), Modifier.weight(1f)) { go("Caja") }
+                Stat("Transferencia CUP", money(shiftSales.filter { it.currency == "CUP" && it.payment == "TRANSFERENCIA" }.sumOf { it.totalCents }), Modifier.weight(1f)) { go("Caja") }
             }
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Stat("Efectivo CUP", money(shiftSales.filter { it.currency == "CUP" && it.payment == "EFECTIVO" }.sumOf { it.totalCents }), Modifier.weight(1f))
-                Stat("Transferencia CUP", money(shiftSales.filter { it.currency == "CUP" && it.payment == "TRANSFERENCIA" }.sumOf { it.totalCents }), Modifier.weight(1f))
-            }
-        }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Stat("Ventas USD", money(shiftSales.filter { it.currency == "USD" }.sumOf { it.totalCents }, "USD"), Modifier.weight(1f))
-                Stat("Gastos del turno", money(shiftExpenses.filter { it.currency == "CUP" }.sumOf { it.amountCents }), Modifier.weight(1f))
+                Stat("Ventas USD", money(shiftSales.filter { it.currency == "USD" }.sumOf { it.totalCents }, "USD"), Modifier.weight(1f)) { go("Caja") }
+                Stat("Gastos del turno CUP", money(shiftExpenses.filter { it.currency == "CUP" }.sumOf { it.amountCents }), Modifier.weight(1f)) { go("Gastos") }
             }
         }
         if (low.isNotEmpty()) item {
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE8C7))) {
-                Column(Modifier.padding(16.dp)) {
-                    Text("Stock bajo", fontWeight = FontWeight.Bold, color = Warn)
-                    low.take(8).forEach { Text("• ${it.name}: ${trimNum(it.stock)} ${it.unit}") }
+            Card(Modifier.fillMaxWidth().clickable { go("Inventario") }, colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE8C7))) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Stock bajo: ${low.size} producto(s)", fontWeight = FontWeight.Bold, color = Warn)
+                        Text(low.take(3).joinToString(" · ") { "${it.name} (${trimNum(it.stock)} ${it.unit})" }, color = Color.Gray, fontSize = 12.sp)
+                    }
+                    Text("Ver ›", color = Warn, fontWeight = FontWeight.Bold)
                 }
+            }
+        }
+        item { Text("Ir a", fontWeight = FontWeight.Bold, fontSize = 18.sp) }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(onClick = { go("Inventario") }, Modifier.weight(1f).height(52.dp)) { Text("Inventario") }
+                OutlinedButton(onClick = { go("Gastos") }, Modifier.weight(1f).height(52.dp)) { Text("Gastos") }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(onClick = { go("Caja") }, Modifier.weight(1f).height(52.dp)) { Text("Caja y turnos") }
+                if (isOwner) OutlinedButton(onClick = { go("Ajustes") }, Modifier.weight(1f).height(52.dp)) { Text("Ajustes") }
+                else Spacer(Modifier.weight(1f))
             }
         }
         item { Text("Últimas ventas", fontWeight = FontWeight.Bold, fontSize = 18.sp) }
         if (sales.isEmpty()) item { Text("Todavía no hay ventas.", color = Color.Gray) }
-        items(sales.take(10)) { sale ->
+        items(sales.take(3)) { sale ->
             Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                 Row(Modifier.padding(14.dp)) {
                     Column(Modifier.weight(1f)) {
                         Text(money(sale.totalCents, sale.currency), fontWeight = FontWeight.Bold)
                         Text("${sale.employeeName} · ${fmtDate(sale.createdAt)}", color = Color.Gray, fontSize = 12.sp)
                     }
-                    Text(if (sale.payment == "EFECTIVO") "Efectivo" else "Transferencia", color = Accent)
+                    Text(if (sale.payment == "EFECTIVO") "Efectivo" else "Transferencia", color = Accent, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -312,81 +394,175 @@ private fun trimNum(value: Double): String = if (value % 1.0 == 0.0) value.toLon
 
 @Composable
 private fun Sell(products: List<Product>, shift: Shift?, user: Employee, dao: CuadreDao, say: (String) -> Unit) {
+    var priceInput by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
     var cart by remember { mutableStateOf<Map<Long, Double>>(emptyMap()) }
     var payment by remember { mutableStateOf("EFECTIVO") }
     var currency by remember { mutableStateOf("CUP") }
+    var currencyMenu by remember { mutableStateOf(false) }
     var confirmSale by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val visible = products.filter { it.name.contains(query, true) || it.category.contains(query, true) }
+    val priceCents = parseMoney(priceInput)
+    val visible = when {
+        priceInput.isNotBlank() -> products.filter { it.priceCents == priceCents }
+        query.isNotBlank() -> products.filter { it.name.contains(query, true) || it.category.contains(query, true) }
+        else -> emptyList()
+    }
     val total = cart.entries.sumOf { (id, qty) -> Math.round((products.firstOrNull { it.id == id }?.priceCents ?: 0) * qty) }
     val cost = cart.entries.sumOf { (id, qty) -> Math.round((products.firstOrNull { it.id == id }?.costCents ?: 0) * qty) }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
-        if (shift == null) Text("Abre un turno en Caja antes de vender.", color = Warn, fontWeight = FontWeight.Bold)
-        Field("Buscar producto", query) { query = it }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-            listOf("EFECTIVO" to "Efectivo", "TRANSFERENCIA" to "Transferencia").forEach { (value, label) ->
-                FilterChip(payment == value, { payment = value }, label = { Text(label) })
+    fun pressKey(key: String) {
+        priceInput = when (key) {
+            "C" -> ""
+            "⌫" -> priceInput.dropLast(1)
+            "." -> if (priceInput.contains(".")) priceInput else if (priceInput.isEmpty()) "0." else priceInput + "."
+            else -> {
+                val next = if (priceInput == "0") key else priceInput + key
+                val decimals = next.substringAfter(".", "")
+                if (next.length <= 9 && decimals.length <= 2) next else priceInput
             }
-            listOf("CUP", "USD").forEach { value -> FilterChip(currency == value, { currency = value }, label = { Text(value) }) }
         }
+        if (key != "C") query = ""
+    }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
+        if (shift == null) {
+            Text("Abre un turno en Caja antes de vender.", color = Warn, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+        }
+        // Calculadora de precio: el dependiente escribe el precio y salen los productos que cuestan eso.
+        Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Column(Modifier.padding(14.dp)) {
+                Text("Precio del producto", color = Color.Gray, fontSize = 12.sp)
+                Text(
+                    if (priceInput.isBlank()) "0" else priceInput,
+                    fontSize = 36.sp, fontWeight = FontWeight.Bold,
+                    color = if (priceInput.isBlank()) Color.LightGray else Ink
+                )
+                listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("C", "0", "."), listOf("⌫")).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                        row.forEach { key ->
+                            OutlinedButton(onClick = { pressKey(key) }, Modifier.weight(1f).height(50.dp)) {
+                                Text(key, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = if (key == "C" || key == "⌫") Danger else Ink)
+                            }
+                        }
+                        if (row.size == 1) Spacer(Modifier.weight(2f))
+                    }
+                }
+            }
+        }
+        Field("O buscar por nombre", query) { query = it; if (it.isNotBlank()) priceInput = "" }
+        // Pago siempre a la vista; la moneda va escondida en un selector.
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            listOf("EFECTIVO" to "Efectivo", "TRANSFERENCIA" to "Transferencia").forEach { (value, label) ->
+                Button(
+                    onClick = { payment = value },
+                    modifier = Modifier.weight(1f).height(52.dp),
+                    colors = if (payment == value) ButtonDefaults.buttonColors(containerColor = Accent)
+                             else ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Ink)
+                ) { Text(label, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+            }
+            Box {
+                OutlinedButton(onClick = { currencyMenu = true }, Modifier.height(52.dp)) { Text("$currency ▾", fontWeight = FontWeight.Bold) }
+                DropdownMenu(expanded = currencyMenu, onDismissRequest = { currencyMenu = false }) {
+                    listOf("CUP", "USD").forEach { value ->
+                        DropdownMenuItem(text = { Text(value) }, onClick = { currency = value; currencyMenu = false })
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (visible.isEmpty()) item { Text("No hay productos. Añádelos en Inventario.", color = Color.Gray) }
+            if (priceInput.isBlank() && query.isBlank()) item {
+                Text("Escribe un precio en la calculadora y aquí saldrán los productos que cuestan eso. Escoge el adecuado y la cantidad.", color = Color.Gray)
+            }
+            if ((priceInput.isNotBlank() || query.isNotBlank()) && visible.isEmpty()) item {
+                Text(
+                    if (priceInput.isNotBlank()) "Ningún producto cuesta ${money(priceCents)}. Revisa el precio o búscalo por nombre."
+                    else "Sin productos con ese nombre. Añádelos en Inventario.",
+                    color = Warn
+                )
+            }
             items(visible) { product ->
                 val qty = cart[product.id] ?: 0.0
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Card(colors = CardDefaults.cardColors(containerColor = if (qty > 0) AccentSoft else Color.White)) {
                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(product.name, fontWeight = FontWeight.SemiBold)
+                            Text(product.name, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                             Text("${money(product.priceCents)} · quedan ${trimNum(product.stock)} ${product.unit}", color = if (product.stock <= product.minStock) Warn else Color.Gray, fontSize = 12.sp)
                         }
                         if (qty > 0) {
                             OutlinedButton(onClick = {
                                 cart = cart.toMutableMap().apply { val next = qty - 1; if (next <= 0) remove(product.id) else put(product.id, next) }
-                            }) { Text("−") }
-                            Text(trimNum(qty), Modifier.padding(horizontal = 8.dp), fontWeight = FontWeight.Bold)
+                            }) { Text("−", fontSize = 18.sp) }
+                            Text(trimNum(qty), Modifier.padding(horizontal = 8.dp), fontWeight = FontWeight.Bold, fontSize = 18.sp)
                         }
-                        Button(onClick = { cart = cart + (product.id to qty + 1) }) { Text("+") }
+                        Button(onClick = { cart = cart + (product.id to qty + 1) }) { Text(if (qty > 0) "+" else "Añadir", fontSize = 16.sp) }
                     }
                 }
             }
+            if (cart.isNotEmpty()) {
+                item { Text("En esta venta", fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+                items(cart.entries.toList()) { (id, qty) ->
+                    val product = products.firstOrNull { it.id == id }
+                    if (product != null) Card(colors = CardDefaults.cardColors(containerColor = AccentSoft)) {
+                        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("${product.name} × ${trimNum(qty)}", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                            Text(money(Math.round(product.priceCents * qty), currency), fontWeight = FontWeight.Bold)
+                            TextButton(onClick = {
+                                cart = cart.toMutableMap().apply { val next = qty - 1; if (next <= 0) remove(id) else put(id, next) }
+                            }) { Text("−") }
+                            TextButton(onClick = { cart = cart + (id to qty + 1) }) { Text("+") }
+                        }
+                    }
+                }
+            }
+            item { Spacer(Modifier.height(4.dp)) }
         }
         Card(colors = CardDefaults.cardColors(containerColor = AccentSoft)) {
             Column(Modifier.padding(14.dp)) {
-                Row {
-                    Text("Total", Modifier.weight(1f), fontWeight = FontWeight.Bold)
-                    Text(money(total, currency), fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Total a cobrar", fontWeight = FontWeight.Bold)
+                        Text("Pago: ${paymentLabel(payment)} · $currency", color = Accent, fontWeight = FontWeight.Bold)
+                        Text("Ganancia bruta: ${money(total - cost, currency)}", color = Color.Gray, fontSize = 12.sp)
+                    }
+                    Text(money(total, currency), fontWeight = FontWeight.Bold, fontSize = 26.sp, color = Ink)
                 }
-                Text("Ganancia bruta: ${money(total - cost, currency)}", color = Color.Gray, fontSize = 12.sp)
                 Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = { confirmSale = true },
-                    enabled = shift != null && cart.isNotEmpty(), modifier = Modifier.fillMaxWidth().height(52.dp)
-                ) { Text("Cobrar") }
+                    enabled = shift != null && cart.isNotEmpty(), modifier = Modifier.fillMaxWidth().height(54.dp)
+                ) { Text("Cobrar ${money(total, currency)} · ${paymentLabel(payment)}", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
                 if (confirmSale && shift != null) {
                     val lines = cart.entries.mapNotNull { (id, qty) ->
                         products.firstOrNull { it.id == id }?.let { prod ->
-                            "• ${prod.name} × ${trimNum(qty)} = ${money(Math.round(prod.priceCents * qty), currency)}"
+                            "• ${prod.name} × ${trimNum(qty)}  —  ${money(prod.priceCents, currency)} c/u  =  ${money(Math.round(prod.priceCents * qty), currency)}"
                         }
-                    }.joinToString("\n")
+                    }.joinToString("
+")
                     ConfirmDialog(
                         title = "¿Confirmar esta venta?",
-                        body = "$lines\n\nTotal: ${money(total, currency)}\nPago: ${paymentLabel(payment)} en $currency\nEmpleado: ${user.name}\n\nAl confirmar se descuenta el inventario y la venta queda guardada en el turno. Revisa el monto y el tipo de pago antes de seguir.",
+                        highlight = "${money(total, currency)}  ·  ${paymentLabel(payment)}",
+                        body = "$lines
+
+Empleado: ${user.name}
+
+Revisa bien: el total de arriba es lo que vas a cobrar y el método es ${paymentLabel(payment).lowercase()} en $currency. Al confirmar se descuenta el inventario y la venta queda guardada en el turno.",
                         confirmLabel = "Sí, cobrar ${money(total, currency)}",
                         onDismiss = { confirmSale = false },
                         onConfirm = {
                             confirmSale = false
                             val activeShift = shift
-                            if (activeShift != null) scope.launch {
-                            val saleId = dao.insertSale(Sale(shiftId = activeShift.id, employeeId = user.id, employeeName = user.name, payment = payment, currency = currency, totalCents = total, costCents = cost))
-                            val items = cart.entries.mapNotNull { (id, qty) ->
-                                products.firstOrNull { it.id == id }?.let { p -> SaleItem(saleId = saleId, productId = p.id, productName = p.name, quantity = qty, priceCents = p.priceCents, costCents = p.costCents) }
-                            }
-                            dao.insertSaleItems(items)
-                            items.forEach { dao.addStock(it.productId, -it.quantity, System.currentTimeMillis(), user.id) }
-                                cart = emptyMap()
-                                say("Venta guardada por ${money(total, currency)} a nombre de ${user.name}.")
+                            scope.launch {
+                                val saleId = dao.insertSale(Sale(shiftId = activeShift.id, employeeId = user.id, employeeName = user.name, payment = payment, currency = currency, totalCents = total, costCents = cost))
+                                val items = cart.entries.mapNotNull { (id, qty) ->
+                                    products.firstOrNull { it.id == id }?.let { prod -> SaleItem(saleId = saleId, productId = prod.id, productName = prod.name, quantity = qty, priceCents = prod.priceCents, costCents = prod.costCents) }
+                                }
+                                dao.insertSaleItems(items)
+                                items.forEach { dao.addStock(it.productId, -it.quantity, System.currentTimeMillis(), user.id) }
+                                cart = emptyMap(); priceInput = ""; query = ""
+                                say("Venta guardada por ${money(total, currency)} en ${paymentLabel(payment).lowercase()} a nombre de ${user.name}.")
                             }
                         }
                     )
@@ -570,7 +746,8 @@ private fun Expenses(shiftExpenses: List<Expense>, all: List<Expense>, shift: Sh
     }
     if (confirmExpense && shift != null) ConfirmDialog(
         title = "¿Confirmar este gasto?",
-        body = "Concepto: ${concept.trim()}\nMonto: ${money(parseMoney(amount), currency)}\nPago: ${paymentLabel(payment)} en $currency\nEmpleado: ${user.name}\n\nEste gasto se descuenta del cierre del turno. Revisa el monto y el tipo de pago.",
+        highlight = "${money(parseMoney(amount), currency)}  ·  ${paymentLabel(payment)}",
+        body = "Concepto: ${concept.trim()}\nEmpleado: ${user.name}\n\nEste gasto se descuenta del cierre del turno. Revisa el monto y el tipo de pago de arriba.",
         confirmLabel = "Sí, guardar gasto",
         onDismiss = { confirmExpense = false },
         onConfirm = {

@@ -18,6 +18,13 @@ Todo se guarda en el teléfono, sin internet ni cuentas.
 - Ajustes solo aparece en la vista de un dueño; un dependiente no ve la pestaña.
 - Puede haber más de un dueño: al añadir empleado se elige Dependiente o Dueño, y un dueño puede promover a otro empleado o pasarlo a dependiente. No se puede retirar ni degradar al último dueño.
 
+## Pulido 0.3.0
+
+- Hoy es un dashboard claro: resumen del turno en tarjetas que llevan a su sección, acceso rápido grande a Vender, accesos a Inventario/Gastos/Caja/Ajustes (dueño), stock bajo resumido y últimas 3 ventas. No sale todo volcado, pero desde ahí se llega a todo.
+- Sin chips arriba: menú hamburguesa (☰) con Principal (Hoy, Vender), Negocio (Inventario, Gastos, Caja) y Administración (Ajustes, solo dueño), más Salir.
+- Vender por calculadora de precio: el dependiente escribe el precio y salen los productos que cuestan exactamente eso, escoge el adecuado y la cantidad con +/−. Buscar por nombre queda como alternativa. Efectivo/Transferencia siempre visibles en botones grandes; la moneda va escondida en un selector CUP/USD.
+- Confirmación de venta (y gasto) con el total y el método de pago destacados en grande, líneas con precio por unidad y total por producto.
+
 Pendiente bloque siguiente: fiados, reportes día/semana/mes, respaldo exportable, conteo por denominaciones.
 
 ## Compilar
