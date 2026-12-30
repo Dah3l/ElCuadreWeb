@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.*
@@ -42,6 +43,38 @@ private val Accent = Color(0xFF0F766E)
 private val AccentSoft = Color(0xFFD9F2EC)
 private val Warn = Color(0xFFB45309)
 private val Danger = Color(0xFFB42318)
+
+// Sistema visual compartido: tarjetas con borde suave, títulos y etiquetas
+private val Line = Color(0xFFEDE6DA)
+private val AppCardShape = RoundedCornerShape(18.dp)
+private val AppCardBorder = BorderStroke(1.dp, Line)
+
+@Composable
+private fun SectionHeader(title: String, subtitle: String? = null) {
+    Column(Modifier.padding(top = 4.dp, bottom = 2.dp)) {
+        Text(title, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Ink)
+        if (subtitle != null) Text(subtitle, color = Color.Gray, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun Pill(text: String, fg: Color, bg: Color) {
+    Text(
+        text, color = fg, fontWeight = FontWeight.SemiBold, fontSize = 12.sp,
+        modifier = Modifier.background(bg, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp)
+    )
+}
+
+@Composable
+private fun BrandHeader() {
+    Column(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(72.dp).background(Accent, CircleShape), contentAlignment = Alignment.Center) {
+            Text("🧮", fontSize = 34.sp)
+        }
+        Spacer(Modifier.height(10.dp))
+        Text("El Cuadre", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Ink)
+    }
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -138,15 +171,19 @@ private fun App(dao: CuadreDao) {
         gesturesEnabled = false,
         drawerContent = {
             ModalDrawerSheet {
-                Column(Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
-                    Text("El Cuadre", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Ink)
-                    Text("${current.name} · ${if (current.role == "DUENO") "Dueño" else "Dependiente"}", color = Color.Gray, fontSize = 13.sp)
-                    Text(
+                // Encabezado del menú con el usuario y el estado del turno
+                Column(Modifier.fillMaxWidth().background(Accent).padding(horizontal = 20.dp, vertical = 22.dp)) {
+                    Text("El Cuadre", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Spacer(Modifier.height(6.dp))
+                    Text("${current.name} · ${if (current.role == "DUENO") "Dueño" else "Dependiente"}", color = Color.White, fontSize = 14.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Pill(
                         if (openShift == null) "Sin turno abierto" else "Turno de ${openShift!!.employeeName}",
-                        color = if (openShift == null) Warn else Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                        fg = if (openShift == null) Warn else Accent,
+                        bg = if (openShift == null) Color(0xFFFFE8C7) else Color.White
                     )
                 }
-                HorizontalDivider()
+                Spacer(Modifier.height(4.dp))
                 Spacer(Modifier.height(8.dp))
                 @Composable fun drawerItem(name: String, hint: String) {
                     NavigationDrawerItem(
@@ -248,7 +285,7 @@ private fun CreateOwner(onCreate: (String, String) -> Unit) {
     var error by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
-        Text("El Cuadre", fontSize = 36.sp, fontWeight = FontWeight.Bold)
+        BrandHeader()
         Text("Crea el dueño del negocio. Todo queda guardado en este teléfono, sin internet.", color = Color.Gray)
         Spacer(Modifier.height(20.dp))
         Field("Tu nombre", name) { name = it }
@@ -275,7 +312,7 @@ private fun Login(employees: List<Employee>, onLogin: (Employee) -> Unit) {
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
-        Text("El Cuadre", fontSize = 36.sp, fontWeight = FontWeight.Bold)
+        BrandHeader()
         Text("Elige tu nombre y escribe tu PIN. Cada venta, gasto y cierre queda a tu nombre.", color = Color.Gray)
         Spacer(Modifier.height(18.dp))
         employees.forEach { employee ->
@@ -335,10 +372,7 @@ private fun MoneyField(label: String, value: String, onChange: (String) -> Unit)
 private fun Stat(title: String, value: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     Card(
         if (onClick != null) modifier.clickable { onClick() } else modifier,
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        border = BorderStroke(1.dp, Color(0xFFEDE6DA))
+        colors = CardDefaults.cardColors(containerColor = Color.White), shape = AppCardShape, border = AppCardBorder, elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Text(title, color = Color.Gray, fontSize = 12.sp, maxLines = 2)
@@ -355,7 +389,7 @@ private fun Today(shift: Shift?, shiftSales: List<Sale>, shiftExpenses: List<Exp
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             if (shift == null) {
-                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE8C7))) {
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE8C7)), shape = AppCardShape, border = AppCardBorder, elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
                     Column(Modifier.padding(16.dp)) {
                         Text("Abre un turno para empezar a vender", fontWeight = FontWeight.Bold, fontSize = 17.sp)
                         Text("Así cada venta y cada peso queda amarrado al empleado del turno.", color = Color.Gray)
@@ -364,7 +398,7 @@ private fun Today(shift: Shift?, shiftSales: List<Sale>, shiftExpenses: List<Exp
                     }
                 }
             } else {
-                Card(colors = CardDefaults.cardColors(containerColor = AccentSoft)) {
+                Card(colors = CardDefaults.cardColors(containerColor = AccentSoft), shape = AppCardShape, border = AppCardBorder, elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
                     Column(Modifier.padding(16.dp)) {
                         Text("Turno abierto", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Accent)
                         Text("Para vender usa el botón flotante «Vender» de abajo a la derecha, siempre a mano.", color = Color.Gray)
@@ -372,7 +406,7 @@ private fun Today(shift: Shift?, shiftSales: List<Sale>, shiftExpenses: List<Exp
                 }
             }
         }
-        item { Text("Resumen del turno", fontWeight = FontWeight.Bold, fontSize = 18.sp) }
+        item { SectionHeader("Resumen del turno") }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Stat("Ventas del turno CUP", money(shiftSales.filter { it.currency == "CUP" }.sumOf { it.totalCents }), Modifier.weight(1f)) { go("Caja") }
@@ -393,7 +427,7 @@ private fun Today(shift: Shift?, shiftSales: List<Sale>, shiftExpenses: List<Exp
             }
         }
         if (low.isNotEmpty()) item {
-            Card(Modifier.fillMaxWidth().clickable { go("Inventario") }, colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE8C7))) {
+            Card(Modifier.fillMaxWidth().clickable { go("Inventario") }, colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE8C7)), shape = AppCardShape, border = AppCardBorder, elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Stock bajo: ${low.size} producto(s)", fontWeight = FontWeight.Bold, color = Warn)
@@ -419,7 +453,7 @@ private fun Today(shift: Shift?, shiftSales: List<Sale>, shiftExpenses: List<Exp
         item { Text("Últimas ventas", fontWeight = FontWeight.Bold, fontSize = 18.sp) }
         if (sales.isEmpty()) item { Text("Todavía no hay ventas.", color = Color.Gray) }
         items(sales.take(3)) { sale ->
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = AppCardShape, border = AppCardBorder, elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
                 Row(Modifier.padding(14.dp)) {
                     Column(Modifier.weight(1f)) {
                         Text(money(sale.totalCents, sale.currency), fontWeight = FontWeight.Bold)
@@ -492,7 +526,7 @@ private fun Sell(products: List<Product>, saleItems: List<SaleItem>, shift: Shif
         Text("${visible.size} producto(s) · toca un producto para añadirlo", color = Color.Gray, fontSize = 12.sp, modifier = Modifier.padding(vertical = 4.dp))
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (visible.isEmpty()) item {
-                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE8C7))) {
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE8C7)), shape = AppCardShape, border = AppCardBorder, elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
                     Column(Modifier.padding(16.dp)) {
                         Text("No aparece ningún producto", fontWeight = FontWeight.Bold, color = Warn)
                         Text(if (searchByPrice && query.isNotBlank()) "Ningún producto cuesta ${money(parseMoney(query))}. Revisa el precio o busca por nombre." else "Prueba con otro nombre, otra categoría o añade el producto en Inventario.", color = Color.Gray)
@@ -509,7 +543,8 @@ private fun Sell(products: List<Product>, saleItems: List<SaleItem>, shift: Shif
                         Column(Modifier.weight(1f)) {
                             Text(product.name, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                             Text("${product.category} · quedan ${trimNum(product.stock)} ${product.unit}" + if (filter == "Más vendidos" && (soldQty[product.id] ?: 0.0) > 0) " · vendidos ${trimNum(soldQty[product.id] ?: 0.0)}" else "", color = if (product.stock <= product.minStock) Warn else Color.Gray, fontSize = 12.sp)
-                            Text(money(product.priceCents), color = Accent, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Spacer(Modifier.height(4.dp))
+                            Pill(money(product.priceCents), fg = Accent, bg = AccentSoft)
                         }
                         if (qty > 0) {
                             OutlinedButton(onClick = {
@@ -526,7 +561,7 @@ private fun Sell(products: List<Product>, saleItems: List<SaleItem>, shift: Shif
             item { Spacer(Modifier.height(4.dp)) }
         }
         // Carrito siempre visible encima del cobro: qué se vende, cantidad y precio por línea.
-        Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = AppCardShape, border = AppCardBorder, elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
             Column(Modifier.padding(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Carrito · ${trimNum(cartCount)} producto(s)", Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 16.sp)
@@ -569,7 +604,7 @@ private fun Sell(products: List<Product>, saleItems: List<SaleItem>, shift: Shif
             }
         }
         Spacer(Modifier.height(8.dp))
-        Card(colors = CardDefaults.cardColors(containerColor = AccentSoft)) {
+        Card(colors = CardDefaults.cardColors(containerColor = AccentSoft), shape = AppCardShape, border = AppCardBorder, elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
             Column(Modifier.padding(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -635,19 +670,25 @@ private fun Inventory(products: List<Product>, user: Employee, dao: CuadreDao, s
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Inventario", Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 20.sp)
-            Button(onClick = { editing = null; showForm = true }) { Text("Nuevo producto") }
+            Box(Modifier.weight(1f)) { SectionHeader("Inventario", "Productos, precios y stock") }
+            Button(onClick = { editing = null; showForm = true }, shape = RoundedCornerShape(14.dp)) {
+                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Nuevo")
+            }
         }
-        Field("Buscar", query) { query = it }
+        Field("Buscar producto o categoría", query) { query = it }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(products.filter { it.name.contains(query, true) || it.category.contains(query, true) }) { product ->
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = AppCardShape, border = AppCardBorder, elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
                     Column(Modifier.padding(14.dp)) {
                         Row {
                             Column(Modifier.weight(1f)) {
                                 Text(product.name, fontWeight = FontWeight.Bold)
                                 Text("${product.category} · " + (if (user.role == "DUENO") "costo ${money(product.costCents)} · " else "") + "precio ${money(product.priceCents)}", color = Color.Gray, fontSize = 12.sp)
-                                Text("Stock: ${trimNum(product.stock)} ${product.unit}" + if (product.stock <= product.minStock) " · bajo" else "", color = if (product.stock <= product.minStock) Warn else Accent)
+                                Spacer(Modifier.height(6.dp))
+                                if (product.stock <= product.minStock) Pill("Stock bajo · ${trimNum(product.stock)} ${product.unit}", fg = Warn, bg = Color(0xFFFFE8C7))
+                                else Pill("Stock ${trimNum(product.stock)} ${product.unit}", fg = Accent, bg = AccentSoft)
                             }
                             TextButton(onClick = { editing = product; showForm = true }) { Text("Editar") }
                         }
@@ -766,7 +807,7 @@ private fun Expenses(shiftExpenses: List<Expense>, all: List<Expense>, shift: Sh
     val scope = rememberCoroutineScope()
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
-            Text("Gastos del turno", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            SectionHeader("Gastos del turno", "Lo que sale de caja en este turno")
             if (shift == null) Text("Abre un turno en Caja para registrar gastos.", color = Warn)
             Field("Concepto", concept) { concept = it }
             MoneyField("Monto", amount) { amount = it }
@@ -785,7 +826,7 @@ private fun Expenses(shiftExpenses: List<Expense>, all: List<Expense>, shift: Sh
             Text("Este turno: ${money(shiftExpenses.filter { it.currency == "CUP" }.sumOf { it.amountCents })}", fontWeight = FontWeight.Bold)
         }
         items(all.take(30)) { expense ->
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = AppCardShape, border = AppCardBorder, elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
                 Row(Modifier.padding(14.dp)) {
                     Column(Modifier.weight(1f)) {
                         Text(expense.concept, fontWeight = FontWeight.SemiBold)
@@ -827,7 +868,7 @@ private fun SaleHistoryDialog(request: HistoryRequest, saleItems: List<SaleItem>
             else LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(request.sales.sortedByDescending { it.createdAt }) { sale ->
                     val lines = saleItems.filter { it.saleId == sale.id }
-                    Card(colors = CardDefaults.cardColors(containerColor = AccentSoft)) {
+                    Card(colors = CardDefaults.cardColors(containerColor = AccentSoft), shape = AppCardShape, border = AppCardBorder, elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
                         Column(Modifier.padding(12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
@@ -855,7 +896,7 @@ private fun SaleHistoryDialog(request: HistoryRequest, saleItems: List<SaleItem>
 
 @Composable
 private fun CashTile(title: String, amount: String, summary: String, modifier: Modifier = Modifier, onHistory: () -> Unit) {
-    Card(modifier, colors = CardDefaults.cardColors(containerColor = Color.White)) {
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = Color.White), shape = AppCardShape, border = AppCardBorder, elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
         Column(Modifier.padding(14.dp)) {
             Text(title, color = Color.Gray, fontSize = 12.sp)
             Text(amount, fontWeight = FontWeight.Bold, fontSize = 19.sp)
@@ -908,8 +949,7 @@ private fun Cash(shift: Shift?, shifts: List<Shift>, allSales: List<Sale>, allEx
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (shift == null) {
             item {
-                Text("Abrir turno", fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                Text("Empleado: ${user.name}. El fondo es el efectivo con que empieza la caja.", color = Color.Gray)
+                SectionHeader("Abrir turno", "Empleado: ${user.name}. El fondo es el efectivo con que empieza la caja.")
                 MoneyField("Fondo inicial CUP", openingCup) { openingCup = it }
                 MoneyField("Fondo inicial USD", openingUsd) { openingUsd = it }
                 Button(onClick = { confirmOpen = true }, Modifier.fillMaxWidth().height(52.dp)) { Text("Abrir mi turno") }
@@ -920,8 +960,7 @@ private fun Cash(shift: Shift?, shifts: List<Shift>, allSales: List<Sale>, allEx
             val diffCup = parseMoney(countedCup) - expCup
             val diffUsd = parseMoney(countedUsd) - expUsd
             item {
-                Text("Cerrar turno de ${shift.employeeName}", fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                Text("Abierto ${fmtDate(shift.openedAt)} · fondo ${money(shift.openingCupCents)} / ${money(shift.openingUsdCents, "USD")}", color = Color.Gray)
+                SectionHeader("Cerrar turno de ${shift.employeeName}", "Abierto ${fmtDate(shift.openedAt)} · fondo ${money(shift.openingCupCents)} / ${money(shift.openingUsdCents, "USD")}")
                 Text("Cada apartado trae su resumen y su historial: ventas agrupadas por venta, con fecha, hora, productos, cantidad y precio.", color = Color.Gray, fontSize = 12.sp)
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -998,7 +1037,7 @@ private fun Cash(shift: Shift?, shifts: List<Shift>, allSales: List<Sale>, allEx
         if (visibleShifts.isEmpty()) item { Text("Todavía no hay turnos.", color = Color.Gray) }
         items(visibleShifts.take(50)) { itemShift ->
             val shiftSales = allSales.filter { it.shiftId == itemShift.id }
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = AppCardShape, border = AppCardBorder, elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
                 Column(Modifier.padding(14.dp)) {
                     Text("${itemShift.employeeName} · ${fmtDate(itemShift.openedAt)}", fontWeight = FontWeight.Bold)
                     if (itemShift.closedAt == null) Text("Abierto ahora", color = Accent, fontWeight = FontWeight.Bold)
@@ -1058,11 +1097,10 @@ private fun Settings(employees: List<Employee>, user: Employee, dao: CuadreDao, 
 
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
-            Text("Empleados", fontWeight = FontWeight.Bold, fontSize = 20.sp)
-            Text("Cada empleado entra con su PIN y todo queda guardado a su nombre. Puede haber más de un dueño; todos los dueños ven Ajustes y pueden crear otros dueños.", color = Color.Gray)
+            SectionHeader("Empleados", "Cada empleado entra con su PIN y todo queda guardado a su nombre. Puede haber más de un dueño; todos los dueños ven Ajustes y pueden crear otros dueños.")
         }
         items(employees) { employee ->
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = AppCardShape, border = AppCardBorder, elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
                 Column(Modifier.padding(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -1087,8 +1125,7 @@ private fun Settings(employees: List<Employee>, user: Employee, dao: CuadreDao, 
         }
         item {
             Spacer(Modifier.height(8.dp))
-            Text("Añadir empleado", fontWeight = FontWeight.Bold)
-            Text("Elige el rol: un dueño tiene acceso total, incluidos Ajustes y crear otros dueños.", color = Color.Gray, fontSize = 12.sp)
+            SectionHeader("Añadir empleado", "Elige el rol: un dueño tiene acceso total, incluidos Ajustes y crear otros dueños.")
             Field("Nombre", name) { name = it }
             Field("PIN de 4 a 6 números", pin, pin = true) { pin = it.filter { c -> c.isDigit() }.take(6) }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1106,7 +1143,7 @@ private fun Settings(employees: List<Employee>, user: Employee, dao: CuadreDao, 
             }, Modifier.fillMaxWidth()) { Text(if (role == "DUENO") "Crear dueño" else "Crear dependiente") }
         }
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = AccentSoft)) {
+            Card(colors = CardDefaults.cardColors(containerColor = AccentSoft), shape = AppCardShape, border = AppCardBorder, elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)) {
                 Column(Modifier.padding(16.dp)) {
                     Text("Sin internet", fontWeight = FontWeight.Bold)
                     Text("Productos, turnos, ventas, gastos y cierres viven en este teléfono. El respaldo exportable llega en el bloque de reportes; mientras tanto no borres los datos de la app.")
