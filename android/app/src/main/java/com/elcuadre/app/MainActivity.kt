@@ -11,9 +11,14 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExitToApp
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -179,23 +184,30 @@ private fun App(dao: CuadreDao) {
         }
     ) {
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                    Text("☰", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Ink)
+        // Cabecera: menú a la izquierda, título y estado del turno, salir a la derecha
+        Surface(color = Color.White, shadowElevation = 2.dp) {
+            Column(Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 10.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                        Icon(Icons.Filled.Menu, contentDescription = "Abrir menú", tint = Ink)
+                    }
+                    Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                        Text(if (tab == "Hoy") "El Cuadre" else tab, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
+                        Text(
+                            if (openShift == null) "Sin turno abierto · ${current.name}" else "Turno de ${openShift!!.employeeName} desde ${fmtDate(openShift!!.openedAt)}",
+                            color = if (openShift == null) Warn else Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    IconButton(onClick = { confirmLogout = true }) {
+                        Icon(Icons.Filled.ExitToApp, contentDescription = "Salir", tint = Color.Gray)
+                    }
                 }
-                Column(Modifier.weight(1f)) {
-                    Text(if (tab == "Hoy") "El Cuadre" else tab, fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Ink)
+                if (message.isNotBlank()) {
                     Text(
-                        if (openShift == null) "Sin turno abierto · ${current.name}" else "Turno de ${openShift!!.employeeName} desde ${fmtDate(openShift!!.openedAt)}",
-                        color = if (openShift == null) Warn else Accent, fontSize = 13.sp
+                        message, color = Accent, fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp).background(AccentSoft, RoundedCornerShape(10.dp)).padding(10.dp).fillMaxWidth()
                     )
                 }
-                TextButton(onClick = { confirmLogout = true }) { Text("Salir") }
-            }
-            if (message.isNotBlank()) {
-                Spacer(Modifier.height(6.dp))
-                Text(message, color = Accent, fontSize = 13.sp, modifier = Modifier.background(AccentSoft, RoundedCornerShape(10.dp)).padding(10.dp).fillMaxWidth())
             }
         }
         Box(Modifier.weight(1f)) {
@@ -267,13 +279,30 @@ private fun Login(employees: List<Employee>, onLogin: (Employee) -> Unit) {
         Text("Elige tu nombre y escribe tu PIN. Cada venta, gasto y cierre queda a tu nombre.", color = Color.Gray)
         Spacer(Modifier.height(18.dp))
         employees.forEach { employee ->
+            val isSelected = selected?.id == employee.id
             Card(
                 Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { selected = employee; pin = ""; error = "" },
-                colors = CardDefaults.cardColors(containerColor = if (selected?.id == employee.id) AccentSoft else Color.White)
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = if (isSelected) AccentSoft else Color.White),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                border = BorderStroke(if (isSelected) 2.dp else 1.dp, if (isSelected) Accent else Color(0xFFEDE6DA))
             ) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(employee.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                    Text(if (employee.role == "DUENO") "Dueño" else "Dependiente", color = Color.Gray, fontSize = 12.sp)
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // Avatar con inicial del nombre
+                    Box(
+                        Modifier.size(42.dp).background(if (isSelected) Accent else Color(0xFFEDE6DA), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            employee.name.trim().take(1).uppercase(),
+                            color = if (isSelected) Color.White else Ink, fontWeight = FontWeight.Bold, fontSize = 18.sp
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(employee.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+                        Text(if (employee.role == "DUENO") "Dueño" else "Dependiente", color = Color.Gray, fontSize = 12.sp)
+                    }
                 }
             }
         }
@@ -306,11 +335,15 @@ private fun MoneyField(label: String, value: String, onChange: (String) -> Unit)
 private fun Stat(title: String, value: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     Card(
         if (onClick != null) modifier.clickable { onClick() } else modifier,
-        colors = CardDefaults.cardColors(containerColor = Color.White)
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = BorderStroke(1.dp, Color(0xFFEDE6DA))
     ) {
-        Column(Modifier.padding(14.dp)) {
-            Text(title, color = Color.Gray, fontSize = 12.sp)
-            Text(value, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Text(title, color = Color.Gray, fontSize = 12.sp, maxLines = 2)
+            Spacer(Modifier.height(4.dp))
+            Text(value, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Ink, maxLines = 1)
         }
     }
 }
