@@ -41,7 +41,7 @@ import java.util.Date
 import java.util.Locale
 
 // ---------------------------------------------------------------------------
-// Identidad visual "Cuadre": azul noche + mango, con verde para ingresos y coral para salidas.
+// Identidad visual "Cuadre": azul noche + mango, verde para ingresos, coral para salidas.
 // ---------------------------------------------------------------------------
 private val Night = Color(0xFF13293D)
 private val Ink = Color(0xFF1B2430)
@@ -88,11 +88,17 @@ private fun fmtDate(ts: Long): String = SimpleDateFormat("dd/MM HH:mm", Locale("
 
 private fun paymentLabel(payment: String): String = if (payment == "EFECTIVO") "Efectivo" else "Transferencia"
 
+private fun trimNum(value: Double): String =
+    if (value % 1.0 == 0.0) value.toLong().toString()
+    else String.format(Locale.US, "%.2f", value).trimEnd('0').trimEnd('.')
+
+/** Tasa en texto: "120" o "120.5" (CUP por 1 USD). */
+private fun rateText(rateCents: Long): String = if (rateCents <= 0) "" else trimNum(rateCents / 100.0)
+
 // ---------------------------------------------------------------------------
 // Componentes compartidos
 // ---------------------------------------------------------------------------
 
-/** Tarjeta base: fondo, borde suave y padding uniforme. */
 @Composable
 private fun Panel(
     modifier: Modifier = Modifier,
@@ -138,10 +144,7 @@ private fun Pill(text: String, fg: Color, bg: Color, icon: ImageVector? = null) 
 
 @Composable
 private fun IconBubble(icon: ImageVector, tint: Color, bg: Color, size: Dp = 40.dp) {
-    Box(
-        Modifier.size(size).clip(CircleShape).background(bg),
-        contentAlignment = Alignment.Center
-    ) {
+    Box(Modifier.size(size).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
         Icon(icon, null, tint = tint, modifier = Modifier.size(size * 0.5f))
     }
 }
@@ -210,7 +213,7 @@ private fun SecondaryButton(
     }
 }
 
-/** Selector de opciones tipo segmento (efectivo/transferencia, CUP/USD, etc.). */
+/** Selector tipo segmento (efectivo/transferencia, CUP/USD, etc.). */
 @Composable
 private fun <T> Segmented(
     options: List<Triple<T, String, ImageVector?>>,
@@ -268,7 +271,6 @@ private fun Field(
 private fun MoneyField(label: String, value: String, onChange: (String) -> Unit) =
     Field(label, value, number = true, leading = Icons.Filled.AttachMoney, onChange = onChange)
 
-/** Aviso destacado (sin superponerse con nada: ocupa su propio espacio en la columna). */
 @Composable
 private fun BannerNote(text: String, icon: ImageVector, bg: Color, fg: Color) {
     Row(
@@ -297,10 +299,7 @@ private fun EmptyState(icon: ImageVector, title: String, body: String) {
 
 @Composable
 private fun BrandHeader(subtitle: String? = null) {
-    Column(
-        Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
+    Column(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(76.dp).clip(CircleShape).background(Night), contentAlignment = Alignment.Center) {
             Icon(Icons.Filled.Storefront, null, tint = Mango, modifier = Modifier.size(38.dp))
         }
@@ -312,17 +311,8 @@ private fun BrandHeader(subtitle: String? = null) {
     }
 }
 
-/** Tarjeta de indicador (ventas, gastos, etc.) con ícono propio. */
 @Composable
-private fun KpiTile(
-    title: String,
-    value: String,
-    icon: ImageVector,
-    tint: Color,
-    bg: Color,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
+private fun KpiTile(title: String, value: String, icon: ImageVector, tint: Color, bg: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Panel(modifier, onClick = onClick) {
         IconBubble(icon, tint, bg, 36.dp)
         Spacer(Modifier.height(12.dp))
@@ -331,7 +321,6 @@ private fun KpiTile(
     }
 }
 
-/** Botón de acceso rápido con ícono y color propio. */
 @Composable
 private fun QuickTile(label: String, icon: ImageVector, tint: Color, bg: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Panel(modifier, onClick = onClick) {
@@ -343,22 +332,14 @@ private fun QuickTile(label: String, icon: ImageVector, tint: Color, bg: Color, 
     }
 }
 
-/** Control de cantidad: − cantidad + */
 @Composable
 private fun QtyStepper(qty: Double, onMinus: () -> Unit, onPlus: () -> Unit) {
-    Row(
-        Modifier.clip(RoundedCornerShape(14.dp)).background(Track),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+    Row(Modifier.clip(RoundedCornerShape(14.dp)).background(Track), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onMinus) { Icon(Icons.Filled.Remove, "Quitar uno", tint = Night) }
         Text(trimNum(qty), Modifier.padding(horizontal = 6.dp), fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Ink)
         IconButton(onClick = onPlus) { Icon(Icons.Filled.Add, "Añadir uno", tint = Night) }
     }
 }
-
-private fun trimNum(value: Double): String =
-    if (value % 1.0 == 0.0) value.toLong().toString()
-    else String.format(Locale.US, "%.2f", value).trimEnd('0').trimEnd('.')
 
 /** Confirmación obligatoria antes de cualquier acción que mueva dinero o datos. */
 @Composable
@@ -406,6 +387,35 @@ private fun ConfirmDialog(
     )
 }
 
+/** Anulación: exige motivo escrito antes de confirmar. */
+@Composable
+private fun VoidDialog(title: String, body: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    var reason by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(24.dp),
+        containerColor = Color.White,
+        icon = { IconBubble(Icons.Filled.Warning, Coral, CoralSoft) },
+        title = { Text(title, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink) },
+        text = {
+            Column {
+                Text(body, color = Ink, fontSize = 14.sp)
+                Spacer(Modifier.height(10.dp))
+                Field("Motivo (obligatorio)", reason, leading = Icons.Filled.Edit) { reason = it }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { if (reason.isNotBlank()) onConfirm(reason.trim()) },
+                enabled = reason.isNotBlank(),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Coral, contentColor = Color.White)
+            ) { Text("Sí, anular", fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar", color = Muted) } }
+    )
+}
+
 // ---------------------------------------------------------------------------
 // Navegación
 // ---------------------------------------------------------------------------
@@ -413,10 +423,7 @@ private fun ConfirmDialog(
 @Composable
 private fun AppTopBar(title: String, shiftText: String, shiftOpen: Boolean, onLogout: () -> Unit) {
     Surface(color = Night, modifier = Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.statusBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Row(Modifier.statusBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(42.dp).clip(CircleShape).background(Mango), contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.Storefront, null, tint = Night, modifier = Modifier.size(22.dp))
             }
@@ -468,7 +475,7 @@ private fun MoreSheet(isOwner: Boolean, onPick: (String) -> Unit, onLogout: () -
             SectionHeader("Más opciones", "Inventario y administración")
             Spacer(Modifier.height(4.dp))
             SheetRow("Inventario", "Productos, precios y stock", Icons.Filled.Inventory2, Sky, SkySoft) { onPick("Inventario") }
-            if (isOwner) SheetRow("Ajustes", "Empleados y dueños", Icons.Filled.Settings, Night, Track) { onPick("Ajustes") }
+            if (isOwner) SheetRow("Ajustes", "Moneda, tasa y empleados", Icons.Filled.Settings, Night, Track) { onPick("Ajustes") }
             SheetRow("Cerrar sesión", "Sale de tu cuenta", Icons.Filled.ExitToApp, Coral, CoralSoft, onLogout)
         }
     }
@@ -490,7 +497,7 @@ private fun SheetRow(title: String, subtitle: String, icon: ImageVector, tint: C
 }
 
 // ---------------------------------------------------------------------------
-// App: estado global, navegación y pantallas de acceso
+// App: estado global, navegación y acceso
 // ---------------------------------------------------------------------------
 
 @Composable
@@ -502,6 +509,7 @@ private fun App(dao: CuadreDao) {
     val sales by dao.sales().collectAsStateWithLifecycle(emptyList())
     val expenses by dao.expenses().collectAsStateWithLifecycle(emptyList())
     val saleItems by dao.saleItems().collectAsStateWithLifecycle(emptyList())
+    val settings by dao.settings().collectAsStateWithLifecycle(emptyList())
     var user by remember { mutableStateOf<Employee?>(null) }
     var tab by remember { mutableStateOf("Hoy") }
     var message by remember { mutableStateOf("") }
@@ -515,8 +523,8 @@ private fun App(dao: CuadreDao) {
     if (employees.isEmpty()) {
         CreateOwnerScreen { name, pin ->
             scope.launch {
-                val id = dao.insertEmployee(Employee(name = name, pinHash = pinHash(name, pin), role = "DUENO"))
-                user = Employee(id = id, name = name, pinHash = pinHash(name, pin), role = "DUENO")
+                val id = dao.insertEmployee(Employee(name = name, pinHash = hashPin(pin), role = "DUENO"))
+                user = Employee(id = id, name = name, pinHash = "", role = "DUENO")
                 say("Dueño creado. Bienvenido, $name.")
             }
         }
@@ -524,13 +532,20 @@ private fun App(dao: CuadreDao) {
     }
     val current = user
     if (current == null) {
-        LoginScreen(employees) { user = it; say("Hola, ${it.name}") }
+        LoginScreen(employees, dao) { user = it; say("Hola, ${it.name}") }
         return
     }
 
     val isOwner = current.role == "DUENO"
-    val shiftSales = sales.filter { it.shiftId == openShift?.id }
-    val shiftExpenses = expenses.filter { it.shiftId == openShift?.id }
+    val usd = usdEnabled(settings)
+    val rate = rateCents(settings)
+    // Solo cuentan en totales las ventas y gastos no anulados y con tasa válida si fueron en USD.
+    val countedSales = sales.filter { it.counted() }
+    val countedExpenses = expenses.filter { it.counted() }
+    val countedSaleIds = countedSales.map { it.id }.toSet()
+    val countedItems = saleItems.filter { it.saleId in countedSaleIds }
+    val shiftSales = countedSales.filter { it.shiftId == openShift?.id }
+    val shiftExpenses = countedExpenses.filter { it.shiftId == openShift?.id }
 
     Scaffold(
         containerColor = Crema,
@@ -543,9 +558,7 @@ private fun App(dao: CuadreDao) {
                 onLogout = { confirmLogout = true }
             )
         },
-        bottomBar = {
-            AppBottomBar(tab = tab, onSelect = { tab = it }, onMore = { moreOpen = true })
-        }
+        bottomBar = { AppBottomBar(tab = tab, onSelect = { tab = it }, onMore = { moreOpen = true }) }
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             if (message.isNotBlank()) {
@@ -555,18 +568,18 @@ private fun App(dao: CuadreDao) {
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (tab) {
-                    "Hoy" -> TodayScreen(openShift, shiftSales, shiftExpenses, products, sales, expenses, isOwner) { tab = it }
-                    "Vender" -> SellScreen(products, saleItems, openShift, current, dao, ::say)
+                    "Hoy" -> TodayScreen(openShift, shiftSales, shiftExpenses, products, countedSales, usd, isOwner) { tab = it }
+                    "Vender" -> SellScreen(products, countedItems, openShift, current, dao, usd, rate, ::say)
                     "Inventario" -> InventoryScreen(products, current, dao, ::say)
-                    "Gastos" -> ExpensesScreen(shiftExpenses, expenses, openShift, current, dao, ::say)
-                    "Caja" -> CashScreen(openShift, shifts, sales, expenses, saleItems, current, dao, ::say,
+                    "Gastos" -> ExpensesScreen(expenses, openShift, current, dao, usd, rate, ::say)
+                    "Caja" -> CashScreen(openShift, shifts, sales, expenses, saleItems, current, dao, usd, ::say,
                         onClosed = { tab = "Hoy"; user = null }) { text ->
                         val intent = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }
                         context.startActivity(Intent.createChooser(intent, "Compartir cierre"))
                     }
-                    "Ajustes" -> if (isOwner) SettingsScreen(employees, current, dao, ::say)
-                                 else TodayScreen(openShift, shiftSales, shiftExpenses, products, sales, expenses, false) { tab = it }
-                    else -> TodayScreen(openShift, shiftSales, shiftExpenses, products, sales, expenses, isOwner) { tab = it }
+                    "Ajustes" -> if (isOwner) SettingsScreen(employees, settings, current, dao, ::say)
+                                 else TodayScreen(openShift, shiftSales, shiftExpenses, products, countedSales, usd, false) { tab = it }
+                    else -> TodayScreen(openShift, shiftSales, shiftExpenses, products, countedSales, usd, isOwner) { tab = it }
                 }
             }
         }
@@ -617,10 +630,11 @@ private fun CreateOwnerScreen(onCreate: (String, String) -> Unit) {
 }
 
 @Composable
-private fun LoginScreen(employees: List<Employee>, onLogin: (Employee) -> Unit) {
+private fun LoginScreen(employees: List<Employee>, dao: CuadreDao, onLogin: (Employee) -> Unit) {
     var selected by remember(employees) { mutableStateOf(employees.firstOrNull()) }
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
         BrandHeader("Elige tu nombre y escribe tu PIN. Cada venta, gasto y cierre queda a tu nombre.")
         employees.forEach { employee ->
@@ -648,8 +662,11 @@ private fun LoginScreen(employees: List<Employee>, onLogin: (Employee) -> Unit) 
             Spacer(Modifier.height(12.dp))
             PrimaryButton("Entrar", Icons.Filled.ArrowForward) {
                 val employee = selected
-                if (employee != null && employee.pinHash == pinHash(employee.name, pin)) onLogin(employee)
-                else error = "PIN incorrecto."
+                if (employee != null && verifyPin(employee, pin)) {
+                    // Cuentas con PIN del formato anterior: se migran al nuevo formato al entrar.
+                    if (needsPinUpgrade(employee)) scope.launch { dao.updatePinHash(employee.id, hashPin(pin)) }
+                    onLogin(employee)
+                } else error = "PIN incorrecto."
             }
         }
     }
@@ -662,9 +679,19 @@ private fun LoginScreen(employees: List<Employee>, onLogin: (Employee) -> Unit) 
 private data class QuickAction(val label: String, val icon: ImageVector, val tint: Color, val bg: Color, val route: String)
 
 @Composable
-private fun TodayScreen(shift: Shift?, shiftSales: List<Sale>, shiftExpenses: List<Expense>, products: List<Product>, sales: List<Sale>, expenses: List<Expense>, isOwner: Boolean, go: (String) -> Unit) {
+private fun TodayScreen(
+    shift: Shift?,
+    shiftSales: List<Sale>,
+    shiftExpenses: List<Expense>,
+    products: List<Product>,
+    recentSales: List<Sale>,
+    usd: Boolean,
+    isOwner: Boolean,
+    go: (String) -> Unit
+) {
     val low = products.filter { it.stock <= it.minStock }
-    val profitCup = shiftSales.filter { it.currency == "CUP" }.sumOf { it.totalCents - it.costCents } - shiftExpenses.filter { it.currency == "CUP" }.sumOf { it.amountCents }
+    // Ganancia en CUP: todo se convierte a CUP con la tasa guardada en cada venta y gasto.
+    val profitCup = shiftSales.sumOf { it.totalCupCents - it.costCents } - shiftExpenses.sumOf { it.amountCupCents }
     val quick = listOfNotNull(
         QuickAction("Vender", Icons.Filled.ShoppingCart, MangoText, MangoSoft, "Vender"),
         QuickAction("Gastos", Icons.Filled.Receipt, Coral, CoralSoft, "Gastos"),
@@ -672,11 +699,7 @@ private fun TodayScreen(shift: Shift?, shiftSales: List<Sale>, shiftExpenses: Li
         QuickAction("Inventario", Icons.Filled.Inventory2, Menta, MentaSoft, "Inventario"),
         if (isOwner) QuickAction("Ajustes", Icons.Filled.Settings, Night, Track, "Ajustes") else null
     )
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             if (shift == null) {
                 Panel(tint = MangoSoft, borderColor = Mango) {
@@ -702,12 +725,12 @@ private fun TodayScreen(shift: Shift?, shiftSales: List<Sale>, shiftExpenses: Li
         item { SectionHeader("Resumen del turno") }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                KpiTile(
-                    "Ventas del turno CUP", money(shiftSales.filter { it.currency == "CUP" }.sumOf { it.totalCents }),
-                    Icons.Filled.ShoppingCart, Menta, MentaSoft, Modifier.weight(1f)
-                ) { go("Caja") }
-                if (isOwner) KpiTile("Ganancia CUP", money(profitCup), Icons.Filled.TrendingUp, Menta, MentaSoft, Modifier.weight(1f)) { go("Caja") }
-                else KpiTile("Ventas del turno USD", money(shiftSales.filter { it.currency == "USD" }.sumOf { it.totalCents }, "USD"), Icons.Filled.AttachMoney, MangoText, MangoSoft, Modifier.weight(1f)) { go("Caja") }
+                KpiTile("Ventas CUP", money(shiftSales.filter { it.currency == "CUP" }.sumOf { it.totalCents }),
+                    Icons.Filled.ShoppingCart, Menta, MentaSoft, Modifier.weight(1f)) { go("Caja") }
+                if (isOwner) KpiTile("Ganancia (CUP)", money(profitCup), Icons.Filled.TrendingUp, Menta, MentaSoft, Modifier.weight(1f)) { go("Caja") }
+                else if (usd) KpiTile("Ventas USD", money(shiftSales.filter { it.currency == "USD" }.sumOf { it.totalCents }, "USD"),
+                    Icons.Filled.AttachMoney, MangoText, MangoSoft, Modifier.weight(1f)) { go("Caja") }
+                else Spacer(Modifier.weight(1f))
             }
         }
         item {
@@ -720,10 +743,11 @@ private fun TodayScreen(shift: Shift?, shiftSales: List<Sale>, shiftExpenses: Li
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                KpiTile(if (isOwner) "Ventas USD" else "Ventas en efectivo USD",
+                if (usd) KpiTile(if (isOwner) "Ventas USD" else "Efectivo USD",
                     money(shiftSales.filter { it.currency == "USD" && (isOwner || it.payment == "EFECTIVO") }.sumOf { it.totalCents }, "USD"),
                     Icons.Filled.AttachMoney, MangoText, MangoSoft, Modifier.weight(1f)) { go("Caja") }
-                KpiTile("Gastos del turno CUP", money(shiftExpenses.filter { it.currency == "CUP" }.sumOf { it.amountCents }),
+                else Spacer(Modifier.weight(1f))
+                KpiTile("Gastos CUP", money(shiftExpenses.filter { it.currency == "CUP" }.sumOf { it.amountCents }),
                     Icons.Filled.Receipt, Coral, CoralSoft, Modifier.weight(1f)) { go("Gastos") }
             }
         }
@@ -747,19 +771,17 @@ private fun TodayScreen(shift: Shift?, shiftSales: List<Sale>, shiftExpenses: Li
         quick.chunked(2).forEach { pair ->
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    pair.forEach { action ->
-                        QuickTile(action.label, action.icon, action.tint, action.bg, Modifier.weight(1f)) { go(action.route) }
-                    }
+                    pair.forEach { action -> QuickTile(action.label, action.icon, action.tint, action.bg, Modifier.weight(1f)) { go(action.route) } }
                     if (pair.size < 2) Spacer(Modifier.weight(1f))
                 }
             }
         }
 
         item { SectionHeader("Últimas ventas") }
-        if (sales.isEmpty()) item {
+        if (recentSales.isEmpty()) item {
             EmptyState(Icons.Filled.ShoppingCart, "Todavía no hay ventas", "Cuando cobres la primera venta aparecerá aquí.")
         }
-        items(sales.take(3)) { sale ->
+        items(recentSales.sortedByDescending { it.createdAt }.take(3)) { sale ->
             Panel {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconBubble(Icons.Filled.ShoppingCart, Menta, MentaSoft, 36.dp)
@@ -780,24 +802,39 @@ private fun TodayScreen(shift: Shift?, shiftSales: List<Sale>, shiftExpenses: Li
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun SellScreen(products: List<Product>, saleItems: List<SaleItem>, shift: Shift?, user: Employee, dao: CuadreDao, say: (String) -> Unit) {
+private fun SellScreen(
+    products: List<Product>,
+    saleItems: List<SaleItem>,
+    shift: Shift?,
+    user: Employee,
+    dao: CuadreDao,
+    usd: Boolean,
+    rate: Long,
+    say: (String) -> Unit
+) {
     var query by remember { mutableStateOf("") }
     var searchByPrice by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf("Todos") }
     var cart by remember { mutableStateOf<Map<Long, Double>>(emptyMap()) }
     var payment by remember { mutableStateOf("EFECTIVO") }
-    var currency by remember { mutableStateOf("CUP") }
+    var currencyChoice by remember { mutableStateOf("CUP") }
     var cartOpen by remember { mutableStateOf(false) }
     var confirmSale by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+
+    // USD solo si el negocio lo usa Y hay tasa del día; si no, todo sale en CUP.
+    val canUsd = usd && rate > 0
+    val currency = if (canUsd) currencyChoice else "CUP"
+
     val categories = products.map { it.category }.distinct().sorted()
     val soldQty = saleItems.groupBy { it.productId }.mapValues { entry -> entry.value.sumOf { it.quantity } }
     val searched = products.filter { product ->
         if (query.isBlank()) true
         else if (searchByPrice) {
+            // La búsqueda por precio siempre usa CUP, la moneda base de los precios.
             val cents = parseMoney(query)
-            cents > 0 && (product.priceCents == cents || (product.priceCents / 100.0).toString().startsWith(query.trim()))
+            cents > 0 && product.priceCents == cents
         } else product.name.contains(query, true) || product.category.contains(query, true)
     }
     val visible = when (filter) {
@@ -805,23 +842,22 @@ private fun SellScreen(products: List<Product>, saleItems: List<SaleItem>, shift
         "Más vendidos" -> searched.sortedByDescending { soldQty[it.id] ?: 0.0 }
         else -> searched.filter { it.category == filter }.sortedBy { it.name.lowercase() }
     }
-    val total = cart.entries.sumOf { (id, qty) -> Math.round((products.firstOrNull { it.id == id }?.priceCents ?: 0) * qty) }
+    val totalCup = cart.entries.sumOf { (id, qty) -> Math.round((products.firstOrNull { it.id == id }?.priceCents ?: 0) * qty) }
     val cost = cart.entries.sumOf { (id, qty) -> Math.round((products.firstOrNull { it.id == id }?.costCents ?: 0) * qty) }
+    val total = chargeFor(totalCup, currency, rate)
     val cartCount = cart.values.sum()
 
     Column(Modifier.fillMaxSize()) {
-        // Filtros y búsqueda (arriba, fijos)
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (shift == null) {
-                BannerNote(
-                    "Abre un turno en Caja antes de vender. Puedes mirar productos, pero no cobrar.",
-                    Icons.Filled.Warning, MangoSoft, MangoText
-                )
+                BannerNote("Abre un turno en Caja antes de vender. Puedes mirar productos, pero no cobrar.", Icons.Filled.Warning, MangoSoft, MangoText)
+            } else if (usd && rate <= 0) {
+                BannerNote("Falta la tasa del día. Pide al dueño fijarla en Ajustes para cobrar en USD.", Icons.Filled.Warning, MangoSoft, MangoText)
             }
             Segmented(
                 listOf(
                     Triple(false, "Por nombre", Icons.Filled.Search),
-                    Triple(true, "Por precio", Icons.Filled.AttachMoney)
+                    Triple(true, "Por precio (CUP)", Icons.Filled.AttachMoney)
                 ),
                 selected = searchByPrice,
                 onSelect = { searchByPrice = it; query = "" }
@@ -829,7 +865,7 @@ private fun SellScreen(products: List<Product>, saleItems: List<SaleItem>, shift
             OutlinedTextField(
                 value = query,
                 onValueChange = { value -> query = if (searchByPrice) value.filter { it.isDigit() || it == '.' || it == ',' }.take(9) else value },
-                label = { Text(if (searchByPrice) "Precio exacto, ej. 250" else "Nombre o categoría") },
+                label = { Text(if (searchByPrice) "Precio exacto en CUP, ej. 250" else "Nombre o categoría") },
                 placeholder = { Text(if (searchByPrice) "Escribe el precio" else "Ej. pan, jugo, comida") },
                 singleLine = true,
                 shape = FieldShape,
@@ -853,15 +889,12 @@ private fun SellScreen(products: List<Product>, saleItems: List<SaleItem>, shift
             }
         }
 
-        // Lista de productos (ocupa el espacio disponible; nunca se superpone al carrito)
         LazyColumn(
             Modifier.weight(1f),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            item {
-                Text("${visible.size} producto(s) · toca uno para añadirlo", color = Muted, fontSize = 12.sp)
-            }
+            item { Text("${visible.size} producto(s) · toca uno para añadirlo", color = Muted, fontSize = 12.sp) }
             if (visible.isEmpty()) item {
                 EmptyState(
                     Icons.Filled.Search, "No aparece ningún producto",
@@ -886,7 +919,7 @@ private fun SellScreen(products: List<Product>, saleItems: List<SaleItem>, shift
                                 color = if (low) MangoText else Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
                             Spacer(Modifier.height(6.dp))
-                            Pill(money(product.priceCents), fg = Night, bg = MangoSoft)
+                            Pill(money(chargeFor(product.priceCents, currency, rate), currency), fg = Night, bg = MangoSoft)
                         }
                         Spacer(Modifier.width(8.dp))
                         if (qty > 0) {
@@ -911,18 +944,14 @@ private fun SellScreen(products: List<Product>, saleItems: List<SaleItem>, shift
             }
         }
 
-        // Cobro (fijo abajo, con sombra; no tapa la lista porque la lista ocupa el resto)
+        // Cobro fijo abajo: la lista nunca queda detrás.
         Surface(
             color = Color.White,
             shadowElevation = 12.dp,
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(
-                Modifier.fillMaxWidth().padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                // Carrito: resumen plegable
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Row(
                         Modifier.weight(1f).clickable(enabled = cart.isNotEmpty()) { cartOpen = !cartOpen },
@@ -936,33 +965,27 @@ private fun SellScreen(products: List<Product>, saleItems: List<SaleItem>, shift
                         )
                         if (cart.isNotEmpty()) {
                             Spacer(Modifier.width(4.dp))
-                            Icon(
-                                if (cartOpen) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp,
-                                null, tint = Muted
-                            )
+                            Icon(if (cartOpen) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp, null, tint = Muted)
                         }
                     }
                     if (cart.isNotEmpty()) TextButton(onClick = { confirmClear = true }) { Text("Vaciar", color = Coral) }
                 }
 
                 if (cartOpen && cart.isNotEmpty()) {
-                    Column(
-                        Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+                    Column(Modifier.heightIn(max = 200.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         cart.entries.forEach { (id, qty) ->
                             val product = products.firstOrNull { it.id == id }
                             if (product != null) Row(verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text("${product.name} × ${trimNum(qty)}", fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("${money(product.priceCents, currency)} c/u", color = Muted, fontSize = 12.sp)
+                                    Text("${money(chargeFor(product.priceCents, currency, rate), currency)} c/u", color = Muted, fontSize = 12.sp)
                                 }
                                 QtyStepper(
                                     qty,
                                     onMinus = { cart = cart.toMutableMap().apply { val next = qty - 1; if (next <= 0) remove(id) else put(id, next) } },
                                     onPlus = { cart = cart + (id to qty + 1) }
                                 )
-                                Text(money(Math.round(product.priceCents * qty), currency), fontWeight = FontWeight.Bold, color = Ink)
+                                Text(money(chargeFor(Math.round(product.priceCents * qty), currency, rate), currency), fontWeight = FontWeight.Bold, color = Ink)
                             }
                         }
                     }
@@ -976,28 +999,22 @@ private fun SellScreen(products: List<Product>, saleItems: List<SaleItem>, shift
                         ),
                         selected = payment,
                         onSelect = { payment = it },
-                        modifier = Modifier.weight(2f)
+                        modifier = Modifier.weight(if (canUsd) 2f else 1f)
                     )
-                    Segmented(
+                    if (canUsd) Segmented(
                         listOf(Triple("CUP", "CUP", null), Triple("USD", "USD", null)),
                         selected = currency,
-                        onSelect = { currency = it },
+                        onSelect = { currencyChoice = it },
                         modifier = Modifier.weight(1f)
                     )
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Total a cobrar", color = Muted, fontSize = 12.sp)
-                        Text(money(total, currency), fontWeight = FontWeight.Bold, fontSize = 26.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (user.role == "DUENO") Text("Ganancia bruta: ${money(total - cost, currency)}", color = Muted, fontSize = 12.sp)
-                    }
+                Column {
+                    Text("Total a cobrar", color = Muted, fontSize = 12.sp)
+                    Text(money(total, currency), fontWeight = FontWeight.Bold, fontSize = 26.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (user.role == "DUENO") Text("Ganancia bruta: ${money(totalCup - cost)} CUP", color = Muted, fontSize = 12.sp)
                 }
-                PrimaryButton(
-                    "Cobrar · ${paymentLabel(payment)}",
-                    Icons.Filled.Check,
-                    enabled = shift != null && cart.isNotEmpty()
-                ) { confirmSale = true }
+                PrimaryButton("Cobrar · ${paymentLabel(payment)}", Icons.Filled.Check, enabled = shift != null && cart.isNotEmpty()) { confirmSale = true }
             }
         }
     }
@@ -1013,27 +1030,42 @@ private fun SellScreen(products: List<Product>, saleItems: List<SaleItem>, shift
     if (confirmSale && shift != null) {
         val lines = cart.entries.mapNotNull { (id, qty) ->
             products.firstOrNull { it.id == id }?.let { prod ->
-                "• ${prod.name} × ${trimNum(qty)}  —  ${money(prod.priceCents, currency)} c/u  =  ${money(Math.round(prod.priceCents * qty), currency)}"
+                "• ${prod.name} × ${trimNum(qty)}  —  ${money(chargeFor(prod.priceCents, currency, rate), currency)} c/u  =  ${money(chargeFor(Math.round(prod.priceCents * qty), currency, rate), currency)}"
             }
         }.joinToString("\n")
         ConfirmDialog(
             title = "¿Confirmar esta venta?",
             highlight = "${money(total, currency)}  ·  ${paymentLabel(payment)}",
-            body = "$lines\n\nEmpleado: ${user.name}\n\nRevisa bien: el total de arriba es lo que vas a cobrar y el método es ${paymentLabel(payment).lowercase()} en $currency. Al confirmar se descuenta el inventario y la venta queda guardada en el turno.",
+            body = "$lines\n\nEmpleado: ${user.name}\n\nRevisa bien: el total de arriba es lo que vas a cobrar y el método es ${paymentLabel(payment).lowercase()} en $currency." +
+                (if (currency == "USD") " Tasa usada: 1 USD = ${rateText(rate)} CUP." else "") +
+                " Al confirmar se descuenta el inventario y la venta queda guardada en el turno.",
             confirmLabel = "Sí, cobrar ${money(total, currency)}",
             onDismiss = { confirmSale = false },
             onConfirm = {
                 confirmSale = false
                 val activeShift = shift
+                val saleCurrency = currency
+                val saleRate = if (saleCurrency == "USD") rate else 0L
+                val saleCupTotal = if (saleCurrency == "USD") usdToCupCents(total, rate) else total
                 scope.launch {
-                    val saleId = dao.insertSale(Sale(shiftId = activeShift.id, employeeId = user.id, employeeName = user.name, payment = payment, currency = currency, totalCents = total, costCents = cost))
+                    val sale = Sale(
+                        shiftId = activeShift.id, employeeId = user.id, employeeName = user.name, payment = payment,
+                        currency = saleCurrency, totalCents = total, costCents = cost,
+                        exchangeRateCents = saleRate, totalCupCents = saleCupTotal
+                    )
                     val items = cart.entries.mapNotNull { (id, qty) ->
-                        products.firstOrNull { it.id == id }?.let { prod -> SaleItem(saleId = saleId, productId = prod.id, productName = prod.name, quantity = qty, priceCents = prod.priceCents, costCents = prod.costCents) }
+                        products.firstOrNull { it.id == id }?.let { prod ->
+                            SaleItem(saleId = 0, productId = prod.id, productName = prod.name, quantity = qty, priceCents = prod.priceCents, costCents = prod.costCents)
+                        }
                     }
-                    dao.insertSaleItems(items)
-                    items.forEach { dao.addStock(it.productId, -it.quantity, System.currentTimeMillis(), user.id) }
-                    cart = emptyMap(); query = ""
-                    say("Venta guardada por ${money(total, currency)} en ${paymentLabel(payment).lowercase()} a nombre de ${user.name}.")
+                    try {
+                        dao.recordSale(sale, items, user.name, user.id, System.currentTimeMillis())
+                        cart = emptyMap(); query = ""
+                        say("Venta guardada por ${money(total, saleCurrency)} en ${paymentLabel(payment).lowercase()} a nombre de ${user.name}.")
+                    } catch (e: IllegalStateException) {
+                        // La transacción se revierte completa: no queda venta ni stock descontado a medias.
+                        say(e.message ?: "No se pudo guardar la venta. Revisa el inventario.")
+                    }
                 }
             }
         )
@@ -1052,6 +1084,7 @@ private fun InventoryScreen(products: List<Product>, user: Employee, dao: Cuadre
     var pendingMove by remember { mutableStateOf<Pair<Product, Double>?>(null) }
     val scope = rememberCoroutineScope()
     val filtered = products.filter { it.name.contains(query, true) || it.category.contains(query, true) }
+    val existingCategories = products.map { it.category }.distinct().sorted()
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1108,7 +1141,7 @@ private fun InventoryScreen(products: List<Product>, user: Employee, dao: Cuadre
         }
     }
 
-    if (showForm) ProductDialog(editing, user, dao, { showForm = false }, say)
+    if (showForm) ProductDialog(editing, user, dao, existingCategories, { showForm = false }, say)
     pendingMove?.let { (product, delta) ->
         ConfirmDialog(
             title = if (delta > 0) "¿Registrar entrada de stock?" else "¿Registrar ajuste de stock?",
@@ -1129,7 +1162,14 @@ private fun InventoryScreen(products: List<Product>, user: Employee, dao: Cuadre
 }
 
 @Composable
-private fun ProductDialog(product: Product?, user: Employee, dao: CuadreDao, close: () -> Unit, say: (String) -> Unit) {
+private fun ProductDialog(
+    product: Product?,
+    user: Employee,
+    dao: CuadreDao,
+    existingCategories: List<String>,
+    close: () -> Unit,
+    say: (String) -> Unit
+) {
     var name by remember { mutableStateOf(product?.name ?: "") }
     var category by remember { mutableStateOf(product?.category ?: "Comida") }
     var unit by remember { mutableStateOf(product?.unit ?: "unidad") }
@@ -1141,6 +1181,11 @@ private fun ProductDialog(product: Product?, user: Employee, dao: CuadreDao, clo
     var confirmSave by remember { mutableStateOf(false) }
     var confirmRetire by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+
+    val costCup = parseMoney(cost)
+    val priceCup = parseMoney(price)
+    val belowCost = user.role == "DUENO" && priceCup > 0 && costCup > 0 && priceCup < costCup
+
     AlertDialog(
         onDismissRequest = close,
         shape = RoundedCornerShape(24.dp),
@@ -1150,10 +1195,11 @@ private fun ProductDialog(product: Product?, user: Employee, dao: CuadreDao, clo
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Field("Nombre", name, leading = Icons.Filled.Inventory2) { name = it }
-                Field("Categoría", category) { category = it }
+                Field("Categoría", category, leading = Icons.Filled.Category) { category = it }
                 Field("Unidad (unidad, libra, paquete)", unit) { unit = it }
                 if (user.role == "DUENO") MoneyField("Costo CUP", cost) { cost = it }
                 MoneyField("Precio CUP", price) { price = it }
+                if (belowCost) Text("Ojo: el precio es menor que el costo.", color = Coral, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Field("Stock actual", stock, number = true) { stock = it }
                 Field("Avisar si baja de", minStock, number = true) { minStock = it }
                 if (error.isNotBlank()) Text(error, color = Coral, fontSize = 13.sp)
@@ -1162,8 +1208,14 @@ private fun ProductDialog(product: Product?, user: Employee, dao: CuadreDao, clo
         confirmButton = {
             Button(
                 onClick = {
-                    if (name.isBlank()) { error = "Escribe el nombre del producto."; return@Button }
-                    error = ""; confirmSave = true
+                    val stockValue = stock.toDoubleOrNull()
+                    when {
+                        name.isBlank() -> error = "Escribe el nombre del producto."
+                        stockValue == null || stockValue < 0 -> error = "El stock debe ser un número igual o mayor que cero."
+                        unit.trim().ifBlank { "unidad" }.equals("unidad", true) && stockValue % 1.0 != 0.0 ->
+                            error = "Un producto por unidad no puede tener stock con decimales."
+                        else -> { error = ""; confirmSave = true }
+                    }
                 },
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Night, contentColor = Color.White)
@@ -1178,19 +1230,33 @@ private fun ProductDialog(product: Product?, user: Employee, dao: CuadreDao, clo
     )
     if (confirmSave) ConfirmDialog(
         title = if (product == null) "¿Crear este producto?" else "¿Guardar estos cambios?",
-        body = "${name.trim()}\nCategoría: ${category.ifBlank { "General" }} · Unidad: ${unit.ifBlank { "unidad" }}\n${if (user.role == "DUENO") "Costo: ${money(parseMoney(cost))}\n" else ""}Precio: ${money(parseMoney(price))}\nStock: ${stock.ifBlank { "0" }} · Avisar si baja de ${minStock.ifBlank { "5" }}" +
+        body = "${name.trim()}\nCategoría: ${category.trim().ifBlank { "General" }} · Unidad: ${unit.ifBlank { "unidad" }}\n${if (user.role == "DUENO") "Costo: ${money(costCup)}\n" else ""}Precio: ${money(priceCup)}\nStock: ${stock.ifBlank { "0" }} · Avisar si baja de ${minStock.ifBlank { "5" }}" +
+            (if (belowCost) "\n\n⚠ El precio es menor que el costo: vas a vender con pérdida." else "") +
             if (product != null) "\n\nAntes: ${if (user.role == "DUENO") "costo ${money(product.costCents)}, " else ""}precio ${money(product.priceCents)}, stock ${trimNum(product.stock)}. Los cambios afectan ventas futuras; las ya guardadas conservan su precio y costo." else "",
         confirmLabel = "Sí, guardar",
         onDismiss = { confirmSave = false },
         onConfirm = {
             confirmSave = false
             scope.launch {
+                // Categoría con la misma escritura que ya existe ("comida" → "Comida") para no duplicar.
+                val typed = category.trim().ifBlank { "General" }
+                val canonical = existingCategories.firstOrNull { it.equals(typed, ignoreCase = true) } ?: typed
+                val newStock = stock.toDoubleOrNull() ?: 0.0
                 val value = Product(
-                    id = product?.id ?: 0, name = name.trim(), category = category.ifBlank { "General" }, unit = unit.ifBlank { "unidad" },
-                    costCents = parseMoney(cost), priceCents = parseMoney(price), stock = stock.toDoubleOrNull() ?: 0.0,
+                    id = product?.id ?: 0, name = name.trim(), category = canonical, unit = unit.trim().ifBlank { "unidad" },
+                    costCents = costCup, priceCents = priceCup, stock = newStock,
                     minStock = minStock.toDoubleOrNull() ?: 5.0, updatedAt = System.currentTimeMillis(), updatedBy = user.id
                 )
-                if (product == null) dao.insertProduct(value) else dao.updateProduct(value)
+                if (product == null) {
+                    dao.insertProduct(value)
+                } else {
+                    dao.updateProduct(value)
+                    // Un cambio de stock desde la ficha también queda registrado.
+                    if (newStock != product.stock) dao.insertStockMove(StockMove(
+                        productId = product.id, productName = product.name, employeeId = user.id, employeeName = user.name,
+                        delta = newStock - product.stock, reason = "Corrección desde la ficha"
+                    ))
+                }
                 say("Producto guardado: ${value.name}.")
                 close()
             }
@@ -1214,27 +1280,49 @@ private fun ProductDialog(product: Product?, user: Employee, dao: CuadreDao, clo
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun ExpensesScreen(shiftExpenses: List<Expense>, all: List<Expense>, shift: Shift?, user: Employee, dao: CuadreDao, say: (String) -> Unit) {
+private fun ExpensesScreen(
+    all: List<Expense>,
+    shift: Shift?,
+    user: Employee,
+    dao: CuadreDao,
+    usd: Boolean,
+    rate: Long,
+    say: (String) -> Unit
+) {
     var concept by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("General") }
     var payment by remember { mutableStateOf("EFECTIVO") }
-    var currency by remember { mutableStateOf("CUP") }
+    var currencyChoice by remember { mutableStateOf("CUP") }
     var error by remember { mutableStateOf("") }
     var confirmExpense by remember { mutableStateOf(false) }
+    var voidTarget by remember { mutableStateOf<Expense?>(null) }
     val scope = rememberCoroutineScope()
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+    val canUsd = usd && rate > 0
+    val currency = if (canUsd) currencyChoice else "CUP"
+    val shiftExpenses = all.filter { it.counted() && it.shiftId == shift?.id }
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             SectionHeader("Registrar gasto", if (shift == null) "Abre un turno en Caja para registrar gastos." else "Se descuenta del cierre del turno")
         }
         item {
             Panel {
                 Field("Concepto", concept, leading = Icons.Filled.Receipt) { concept = it }
-                MoneyField("Monto", amount) { amount = it }
+                MoneyField(if (currency == "USD") "Monto en USD" else "Monto en CUP", amount) { amount = it }
                 Spacer(Modifier.height(8.dp))
+                Text("Categoría", color = Muted, fontSize = 12.sp)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    EXPENSE_CATEGORIES.forEach { name ->
+                        FilterChip(
+                            selected = category == name,
+                            onClick = { category = name },
+                            label = { Text(name) },
+                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Night, selectedLabelColor = Color.White)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
                 Segmented(
                     listOf(
                         Triple("EFECTIVO", "Efectivo", Icons.Filled.Payments),
@@ -1243,71 +1331,116 @@ private fun ExpensesScreen(shiftExpenses: List<Expense>, all: List<Expense>, shi
                     selected = payment,
                     onSelect = { payment = it }
                 )
-                Spacer(Modifier.height(8.dp))
-                Segmented(
-                    listOf(Triple("CUP", "CUP", null), Triple("USD", "USD", null)),
-                    selected = currency,
-                    onSelect = { currency = it }
-                )
+                if (canUsd) {
+                    Spacer(Modifier.height(8.dp))
+                    Segmented(
+                        listOf(Triple("CUP", "CUP", null), Triple("USD", "USD", null)),
+                        selected = currency,
+                        onSelect = { currencyChoice = it }
+                    )
+                }
+                if (usd && rate <= 0) Text("Falta la tasa del día: solo puedes registrar gastos en CUP.", color = MangoText, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
                 if (error.isNotBlank()) Text(error, color = Coral, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
                 Spacer(Modifier.height(12.dp))
                 PrimaryButton("Guardar gasto", Icons.Filled.Check, enabled = shift != null) {
-                    if (concept.isBlank() || parseMoney(amount) <= 0) { error = "Escribe el concepto y un monto mayor que cero."; return@PrimaryButton }
-                    error = ""; confirmExpense = true
+                    if (concept.isBlank() || parseMoney(amount) <= 0) error = "Escribe el concepto y un monto mayor que cero."
+                    else { error = ""; confirmExpense = true }
                 }
             }
         }
         item {
             Panel(tint = CoralSoft, borderColor = CoralSoft) {
                 Text("Gastos de este turno (CUP)", color = Coral, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                Text(money(shiftExpenses.filter { it.currency == "CUP" }.sumOf { it.amountCents }), color = Coral, fontWeight = FontWeight.Bold, fontSize = 24.sp)
+                Text(money(shiftExpenses.sumOf { it.amountCupCents }), color = Coral, fontWeight = FontWeight.Bold, fontSize = 24.sp)
             }
         }
-        item { SectionHeader("Últimos gastos") }
+        item { SectionHeader("Últimos gastos", if (user.role == "DUENO") "Como dueño puedes anular un gasto del turno abierto." else null) }
         if (all.isEmpty()) item {
             EmptyState(Icons.Filled.Receipt, "Sin gastos todavía", "Los gastos que registres aparecerán aquí.")
         }
-        items(all.take(30)) { expense ->
+        items(all.sortedByDescending { it.createdAt }.take(30)) { expense ->
+            val canVoid = user.role == "DUENO" && expense.counted() && shift != null && expense.shiftId == shift.id
             Panel {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconBubble(Icons.Filled.Receipt, Coral, CoralSoft, 36.dp)
+                    IconBubble(Icons.Filled.Receipt, if (expense.voided) Muted else Coral, if (expense.voided) Track else CoralSoft, 36.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(expense.concept, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${expense.employeeName} · ${fmtDate(expense.createdAt)} · ${paymentLabel(expense.payment)}", color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(expense.concept, fontWeight = FontWeight.SemiBold, color = if (expense.voided) Muted else Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            "${expense.employeeName} · ${fmtDate(expense.createdAt)} · ${paymentLabel(expense.payment)} · ${expense.category}",
+                            color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                        if (expense.voided) Text("Anulado: ${expense.voidReason}", color = Coral, fontSize = 12.sp)
                     }
                     Spacer(Modifier.width(8.dp))
-                    Text(money(expense.amountCents, expense.currency), fontWeight = FontWeight.Bold, color = Coral)
+                    Text(
+                        money(expense.amountCents, expense.currency), fontWeight = FontWeight.Bold,
+                        color = if (expense.voided) Muted else Coral
+                    )
+                }
+                if (canVoid) {
+                    Spacer(Modifier.height(8.dp))
+                    SecondaryButton("Anular gasto", Icons.Filled.Delete, danger = true) { voidTarget = expense }
                 }
             }
         }
     }
-    if (confirmExpense && shift != null) ConfirmDialog(
-        title = "¿Confirmar este gasto?",
-        highlight = "${money(parseMoney(amount), currency)}  ·  ${paymentLabel(payment)}",
-        body = "Concepto: ${concept.trim()}\nEmpleado: ${user.name}\n\nEste gasto se descuenta del cierre del turno. Revisa el monto y el tipo de pago de arriba.",
-        confirmLabel = "Sí, guardar gasto",
-        onDismiss = { confirmExpense = false },
-        onConfirm = {
-            confirmExpense = false
-            val active = shift
-            if (active != null) scope.launch {
-                dao.insertExpense(Expense(shiftId = active.id, employeeId = user.id, employeeName = user.name, concept = concept.trim(), payment = payment, currency = currency, amountCents = parseMoney(amount)))
-                say("Gasto guardado a nombre de ${user.name}.")
-                concept = ""; amount = ""
+
+    if (confirmExpense && shift != null) {
+        val amountCents = parseMoney(amount)
+        ConfirmDialog(
+            title = "¿Confirmar este gasto?",
+            highlight = "${money(amountCents, currency)}  ·  ${paymentLabel(payment)}",
+            body = "Concepto: ${concept.trim()}\nCategoría: $category\nEmpleado: ${user.name}" +
+                (if (currency == "USD") "\nEquivale a ${money(usdToCupCents(amountCents, rate))} con la tasa de 1 USD = ${rateText(rate)} CUP." else "") +
+                "\n\nEste gasto se descuenta del cierre del turno. Revisa el monto y el tipo de pago de arriba.",
+            confirmLabel = "Sí, guardar gasto",
+            onDismiss = { confirmExpense = false },
+            onConfirm = {
+                confirmExpense = false
+                val active = shift
+                scope.launch {
+                    val expenseRate = if (currency == "USD") rate else 0L
+                    val cupEquivalent = if (currency == "USD") usdToCupCents(amountCents, rate) else amountCents
+                    dao.insertExpense(Expense(
+                        shiftId = active.id, employeeId = user.id, employeeName = user.name, concept = concept.trim(),
+                        category = category, payment = payment, currency = currency, amountCents = amountCents,
+                        exchangeRateCents = expenseRate, amountCupCents = cupEquivalent
+                    ))
+                    say("Gasto guardado a nombre de ${user.name}.")
+                    concept = ""; amount = ""
+                }
             }
-        }
-    )
+        )
+    }
+
+    voidTarget?.let { expense ->
+        VoidDialog(
+            title = "¿Anular este gasto?",
+            body = "${expense.concept} por ${money(expense.amountCents, expense.currency)}. Sale del cierre del turno, pero queda en el historial con el motivo.",
+            onDismiss = { voidTarget = null },
+            onConfirm = { reason ->
+                voidTarget = null
+                scope.launch { dao.markExpenseVoided(expense.id, reason); say("Gasto anulado: ${expense.concept}.") }
+            }
+        )
+    }
 }
 
 // ---------------------------------------------------------------------------
-// Caja: apertura, cierre e historial de turnos
+// Caja: apertura, cierre, historial e anulaciones
 // ---------------------------------------------------------------------------
 
 private data class HistoryRequest(val title: String, val sales: List<Sale>)
 
 @Composable
-private fun SaleHistoryDialog(request: HistoryRequest, saleItems: List<SaleItem>, onDismiss: () -> Unit) {
+private fun SaleHistoryDialog(
+    request: HistoryRequest,
+    saleItems: List<SaleItem>,
+    canVoid: (Sale) -> Boolean,
+    onVoid: (Sale) -> Unit,
+    onDismiss: () -> Unit
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(24.dp),
@@ -1321,18 +1454,35 @@ private fun SaleHistoryDialog(request: HistoryRequest, saleItems: List<SaleItem>
                     Panel(tint = Crema) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(money(sale.totalCents, sale.currency), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink)
+                                Text(money(sale.totalCents, sale.currency), fontWeight = FontWeight.Bold, fontSize = 18.sp,
+                                    color = if (sale.voided) Muted else Ink)
                                 Text("${fmtDate(sale.createdAt)} · ${sale.employeeName}", color = Muted, fontSize = 12.sp)
                             }
-                            Pill(paymentLabel(sale.payment), fg = if (sale.payment == "EFECTIVO") Menta else Sky, bg = if (sale.payment == "EFECTIVO") MentaSoft else SkySoft)
+                            when {
+                                sale.voided -> Pill("Anulada", fg = Coral, bg = CoralSoft)
+                                sale.currency == "USD" && sale.exchangeRateCents == 0L -> Pill("Sin tasa · no cuenta", fg = Muted, bg = Track)
+                                else -> Pill(paymentLabel(sale.payment), fg = if (sale.payment == "EFECTIVO") Menta else Sky, bg = if (sale.payment == "EFECTIVO") MentaSoft else SkySoft)
+                            }
                         }
+                        if (sale.currency == "USD" && sale.exchangeRateCents > 0) {
+                            Text("Tasa: 1 USD = ${rateText(sale.exchangeRateCents)} CUP", color = Muted, fontSize = 12.sp)
+                        }
+                        if (sale.voided) Text("Motivo: ${sale.voidReason} · por ${sale.voidedBy}", color = Coral, fontSize = 12.sp)
                         Spacer(Modifier.height(8.dp))
                         if (lines.isEmpty()) Text("Sin detalle de productos guardado.", color = Muted, fontSize = 12.sp)
                         lines.forEach { item ->
                             Row(Modifier.padding(vertical = 2.dp)) {
                                 Text("${item.productName} × ${trimNum(item.quantity)}", Modifier.weight(1f), color = Ink, fontSize = 13.sp)
-                                Text("${money(item.priceCents, sale.currency)} c/u = ${money(Math.round(item.priceCents * item.quantity), sale.currency)}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Ink)
+                                Text(
+                                    "${money(chargeFor(item.priceCents, sale.currency, sale.exchangeRateCents), sale.currency)} c/u = " +
+                                        money(chargeFor(Math.round(item.priceCents * item.quantity), sale.currency, sale.exchangeRateCents), sale.currency),
+                                    fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Ink
+                                )
                             }
+                        }
+                        if (!sale.voided && canVoid(sale)) {
+                            Spacer(Modifier.height(8.dp))
+                            SecondaryButton("Anular venta", Icons.Filled.Delete, danger = true) { onVoid(sale) }
                         }
                     }
                 }
@@ -1365,7 +1515,19 @@ private fun CashTile(title: String, amount: String, summary: String, icon: Image
 }
 
 @Composable
-private fun CashScreen(shift: Shift?, shifts: List<Shift>, allSales: List<Sale>, allExpenses: List<Expense>, saleItems: List<SaleItem>, user: Employee, dao: CuadreDao, say: (String) -> Unit, onClosed: () -> Unit, share: (String) -> Unit) {
+private fun CashScreen(
+    shift: Shift?,
+    shifts: List<Shift>,
+    allSales: List<Sale>,
+    allExpenses: List<Expense>,
+    saleItems: List<SaleItem>,
+    user: Employee,
+    dao: CuadreDao,
+    usd: Boolean,
+    say: (String) -> Unit,
+    onClosed: () -> Unit,
+    share: (String) -> Unit
+) {
     var openingCup by remember { mutableStateOf("") }
     var openingUsd by remember { mutableStateOf("") }
     var countedCup by remember { mutableStateOf("") }
@@ -1375,9 +1537,11 @@ private fun CashScreen(shift: Shift?, shifts: List<Shift>, allSales: List<Sale>,
     var confirmClose by remember { mutableStateOf(false) }
     var confirmShare by remember { mutableStateOf(false) }
     var history by remember { mutableStateOf<HistoryRequest?>(null) }
+    var voidTarget by remember { mutableStateOf<Sale?>(null) }
     val scope = rememberCoroutineScope()
-    val sales = allSales.filter { it.shiftId == shift?.id }
-    val expenses = allExpenses.filter { it.shiftId == shift?.id }
+    // Totales solo con ventas y gastos no anulados del turno abierto.
+    val sales = allSales.filter { it.shiftId == shift?.id && it.counted() }
+    val expenses = allExpenses.filter { it.shiftId == shift?.id && it.counted() }
     val isOwner = user.role == "DUENO"
     val visibleShifts = if (isOwner) shifts else shifts.filter { it.employeeId == user.id }
 
@@ -1407,25 +1571,23 @@ private fun CashScreen(shift: Shift?, shifts: List<Shift>, allSales: List<Sale>,
     val expUsd = expected("USD", shift?.openingUsdCents ?: 0L)
     val diffCup = parseMoney(countedCup) - expCup
     val diffUsd = parseMoney(countedUsd) - expUsd
+    // El cierre exige contar el efectivo de cada moneda que se usa.
+    val countsReady = countedCup.isNotBlank() && (!usd || countedUsd.isNotBlank())
 
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (shift == null) {
             item { SectionHeader("Abrir turno", "Empleado: ${user.name}. El fondo es el efectivo con que empieza la caja.") }
             item {
                 Panel {
                     MoneyField("Fondo inicial CUP", openingCup) { openingCup = it }
-                    MoneyField("Fondo inicial USD", openingUsd) { openingUsd = it }
+                    if (usd) MoneyField("Fondo inicial USD", openingUsd) { openingUsd = it }
                     Spacer(Modifier.height(12.dp))
                     PrimaryButton("Abrir mi turno", Icons.Filled.Check) { confirmOpen = true }
                 }
             }
         } else {
             item {
-                SectionHeader("Cerrar turno de ${shift.employeeName}", "Abierto ${fmtDate(shift.openedAt)} · fondo ${money(shift.openingCupCents)} / ${money(shift.openingUsdCents, "USD")}")
+                SectionHeader("Cerrar turno de ${shift.employeeName}", "Abierto ${fmtDate(shift.openedAt)} · fondo ${money(shift.openingCupCents)}" + if (usd) " / ${money(shift.openingUsdCents, "USD")}" else "")
             }
             item {
                 Text("Cada apartado trae su resumen y su historial: ventas agrupadas por venta, con fecha, hora, productos, cantidad y precio.", color = Muted, fontSize = 12.sp)
@@ -1436,7 +1598,7 @@ private fun CashScreen(shift: Shift?, shifts: List<Shift>, allSales: List<Sale>,
                     CashTile("Transferencias CUP", money(transfers("CUP")), tileSummary("CUP", "TRANSFERENCIA"), Icons.Filled.AccountBalanceWallet, Sky, SkySoft, Modifier.weight(1f)) { openHistory(shift.id, "CUP", "TRANSFERENCIA") }
                 }
             }
-            item {
+            if (usd) item {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     CashTile("Efectivo esperado USD", money(expUsd, "USD"), tileSummary("USD", "EFECTIVO"), Icons.Filled.Payments, MangoText, MangoSoft, Modifier.weight(1f)) { openHistory(shift.id, "USD", "EFECTIVO") }
                     CashTile("Transferencias USD", money(transfers("USD"), "USD"), tileSummary("USD", "TRANSFERENCIA"), Icons.Filled.AccountBalanceWallet, Sky, SkySoft, Modifier.weight(1f)) { openHistory(shift.id, "USD", "TRANSFERENCIA") }
@@ -1457,21 +1619,24 @@ private fun CashScreen(shift: Shift?, shifts: List<Shift>, allSales: List<Sale>,
                             fg = if (ok) Menta else Coral, bg = if (ok) MentaSoft else CoralSoft
                         )
                     }
-                    Spacer(Modifier.height(8.dp))
-                    MoneyField("Efectivo contado USD", countedUsd) { countedUsd = it }
-                    if (countedUsd.isNotBlank()) {
-                        val ok = diffUsd == 0L
-                        Pill(
-                            when { ok -> "USD cuadra exacto."; diffUsd > 0 -> "Sobran ${money(diffUsd, "USD")}."; else -> "Faltan ${money(-diffUsd, "USD")}." },
-                            fg = if (ok) Menta else Coral, bg = if (ok) MentaSoft else CoralSoft
-                        )
+                    if (usd) {
+                        Spacer(Modifier.height(8.dp))
+                        MoneyField("Efectivo contado USD", countedUsd) { countedUsd = it }
+                        if (countedUsd.isNotBlank()) {
+                            val ok = diffUsd == 0L
+                            Pill(
+                                when { ok -> "USD cuadra exacto."; diffUsd > 0 -> "Sobran ${money(diffUsd, "USD")}."; else -> "Faltan ${money(-diffUsd, "USD")}." },
+                                fg = if (ok) Menta else Coral, bg = if (ok) MentaSoft else CoralSoft
+                            )
+                        }
                     }
                     Spacer(Modifier.height(8.dp))
                     Field("Nota del cierre", note, leading = Icons.Filled.Edit) { note = it }
                 }
             }
             item {
-                PrimaryButton("Cerrar turno y salir", Icons.Filled.Check, danger = diffCup != 0L || diffUsd != 0L) { confirmClose = true }
+                if (!countsReady) Text("Cuenta el efectivo antes de cerrar el turno.", color = MangoText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                PrimaryButton("Cerrar turno y salir", Icons.Filled.Check, enabled = countsReady, danger = diffCup != 0L || diffUsd != 0L) { confirmClose = true }
             }
             item {
                 SecondaryButton("Compartir resumen por WhatsApp", Icons.Filled.Share) { confirmShare = true }
@@ -1486,7 +1651,7 @@ private fun CashScreen(shift: Shift?, shifts: List<Shift>, allSales: List<Sale>,
         }
         if (visibleShifts.isEmpty()) item { EmptyState(Icons.Filled.AccountBalanceWallet, "Todavía no hay turnos", "Cuando abras y cierres turnos aparecerán aquí.") }
         items(visibleShifts.take(50)) { itemShift ->
-            val shiftSales = allSales.filter { it.shiftId == itemShift.id }
+            val shiftSales = allSales.filter { it.shiftId == itemShift.id && it.counted() }
             Panel {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -1520,11 +1685,37 @@ private fun CashScreen(shift: Shift?, shifts: List<Shift>, allSales: List<Sale>,
         }
     }
 
-    history?.let { SaleHistoryDialog(it, saleItems) { history = null } }
+    history?.let { req ->
+        SaleHistoryDialog(
+            request = req,
+            saleItems = saleItems,
+            canVoid = { sale -> isOwner && shift != null && sale.shiftId == shift.id && sale.counted() },
+            onVoid = { sale -> voidTarget = sale },
+            onDismiss = { history = null }
+        )
+    }
+
+    voidTarget?.let { sale ->
+        VoidDialog(
+            title = "¿Anular esta venta?",
+            body = "Venta de ${money(sale.totalCents, sale.currency)} (${paymentLabel(sale.payment)}). Se devuelve el stock de sus productos y la venta sale de los totales, pero queda en el historial con el motivo.",
+            onDismiss = { voidTarget = null },
+            onConfirm = { reason ->
+                voidTarget = null
+                history = null
+                scope.launch {
+                    dao.voidSale(sale.id, reason, user.name, user.id, System.currentTimeMillis())
+                    say("Venta anulada: ${money(sale.totalCents, sale.currency)}. Stock devuelto.")
+                }
+            }
+        )
+    }
 
     if (shift != null && confirmClose) ConfirmDialog(
         title = "¿Cerrar el turno?",
-        body = "Empleado del turno: ${shift.employeeName}\nCierra: ${user.name}\n\nCUP esperado: ${money(expCup)} · contado: ${money(parseMoney(countedCup))} · diferencia: ${money(diffCup)}\nUSD esperado: ${money(expUsd, "USD")} · contado: ${money(parseMoney(countedUsd), "USD")} · diferencia: ${money(diffUsd, "USD")}\nTransferencias CUP: ${money(transfers("CUP"))} · USD: ${money(transfers("USD"), "USD")}" +
+        body = "Empleado del turno: ${shift.employeeName}\nCierra: ${user.name}\n\nCUP esperado: ${money(expCup)} · contado: ${money(parseMoney(countedCup))} · diferencia: ${money(diffCup)}" +
+            (if (usd) "\nUSD esperado: ${money(expUsd, "USD")} · contado: ${money(parseMoney(countedUsd), "USD")} · diferencia: ${money(diffUsd, "USD")}" else "") +
+            "\nTransferencias CUP: ${money(transfers("CUP"))}" + (if (usd) " · USD: ${money(transfers("USD"), "USD")}" else "") +
             (if (note.isNotBlank()) "\nNota: ${note.trim()}" else "") +
             "\n\nAl confirmar: el turno queda en el historial, ya no se vende ni se gasta en él y tu sesión se cierra automáticamente. El siguiente empleado tendrá que entrar con su propio PIN.",
         confirmLabel = "Sí, cerrar y salir",
@@ -1555,33 +1746,38 @@ private fun CashScreen(shift: Shift?, shifts: List<Shift>, allSales: List<Sale>,
                 "CIERRE DE TURNO — El Cuadre\nEmpleado: ${shift.employeeName}\nApertura: ${fmtDate(shift.openedAt)}\n" +
                     "Ventas CUP: ${money(sales.filter { it.currency == "CUP" }.sumOf { it.totalCents })}\n" +
                     "Efectivo esperado CUP: ${money(expCup)}\nEfectivo contado CUP: ${money(parseMoney(countedCup))}\nDiferencia CUP: ${money(diffCup)}\n" +
-                    "Transferencias CUP: ${money(transfers("CUP"))}\nEfectivo esperado USD: ${money(expUsd, "USD")}\n" +
-                    "Efectivo contado USD: ${money(parseMoney(countedUsd), "USD")}\nDiferencia USD: ${money(diffUsd, "USD")}\n" +
+                    "Transferencias CUP: ${money(transfers("CUP"))}\n" +
+                    (if (usd) "Efectivo esperado USD: ${money(expUsd, "USD")}\nEfectivo contado USD: ${money(parseMoney(countedUsd), "USD")}\nDiferencia USD: ${money(diffUsd, "USD")}\n" else "") +
                     if (note.isNotBlank()) "Nota: $note" else ""
             )
         }
     )
     if (shift == null && confirmOpen) ConfirmDialog(
         title = "¿Abrir tu turno?",
-        body = "Empleado: ${user.name}\nFondo inicial CUP: ${money(parseMoney(openingCup))}\nFondo inicial USD: ${money(parseMoney(openingUsd), "USD")}\n\nEse fondo es el efectivo con que empieza la caja y contra él se calculará el cierre. Cuenta bien antes de confirmar.",
+        body = "Empleado: ${user.name}\nFondo inicial CUP: ${money(parseMoney(openingCup))}" +
+            (if (usd) "\nFondo inicial USD: ${money(parseMoney(openingUsd), "USD")}" else "") +
+            "\n\nEse fondo es el efectivo con que empieza la caja y contra él se calculará el cierre. Cuenta bien antes de confirmar.",
         confirmLabel = "Sí, abrir turno",
         onDismiss = { confirmOpen = false },
         onConfirm = {
             confirmOpen = false
             scope.launch {
-                dao.insertShift(Shift(employeeId = user.id, employeeName = user.name, openingCupCents = parseMoney(openingCup), openingUsdCents = parseMoney(openingUsd)))
-                say("Turno abierto para ${user.name}.")
+                val opened = dao.openShiftIfNone(Shift(
+                    employeeId = user.id, employeeName = user.name,
+                    openingCupCents = parseMoney(openingCup), openingUsdCents = if (usd) parseMoney(openingUsd) else 0L
+                ))
+                say(if (opened) "Turno abierto para ${user.name}." else "Ya hay un turno abierto. Ciérralo antes de abrir otro.")
             }
         }
     )
 }
 
 // ---------------------------------------------------------------------------
-// Ajustes (solo dueños)
+// Ajustes (solo dueños): moneda, tasa y empleados
 // ---------------------------------------------------------------------------
 
 @Composable
-private fun SettingsScreen(employees: List<Employee>, user: Employee, dao: CuadreDao, say: (String) -> Unit) {
+private fun SettingsScreen(employees: List<Employee>, settings: List<AppSetting>, user: Employee, dao: CuadreDao, say: (String) -> Unit) {
     // Defensa extra: aunque algo navegara hasta aquí, un dependiente no ve Ajustes.
     if (user.role != "DUENO") {
         EmptyState(Icons.Filled.Lock, "Ajustes solo para dueños", "Tu cuenta es de dependiente. Pide a un dueño que haga este cambio con su PIN.")
@@ -1594,17 +1790,48 @@ private fun SettingsScreen(employees: List<Employee>, user: Employee, dao: Cuadr
     var confirmCreate by remember { mutableStateOf(false) }
     var pendingRetire by remember { mutableStateOf<Employee?>(null) }
     var pendingRole by remember { mutableStateOf<Pair<Employee, String>?>(null) }
+    val usd = usdEnabled(settings)
+    val rate = rateCents(settings)
+    var rateInput by remember(rate) { mutableStateOf(rateText(rate)) }
+    var pendingUsdToggle by remember { mutableStateOf<Boolean?>(null) }
+    var pendingRate by remember { mutableStateOf<Long?>(null) }
     val scope = rememberCoroutineScope()
     val owners = employees.count { it.role == "DUENO" }
+    val updatedAt = settingValue(settings, KEY_RATE_UPDATED_AT)?.toLongOrNull()
+    val updatedBy = settingValue(settings, KEY_RATE_UPDATED_BY)
 
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { SectionHeader("Moneda y tasa", "El precio de cada producto siempre es en CUP. El USD es opcional.") }
         item {
-            SectionHeader("Empleados", "Cada empleado entra con su PIN y todo queda guardado a su nombre. Puede haber más de un dueño; todos los dueños ven Ajustes y pueden crear otros dueños.")
+            Panel {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconBubble(Icons.Filled.AttachMoney, MangoText, MangoSoft, 36.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Vendo en dólares (USD)", fontWeight = FontWeight.Bold, color = Ink)
+                        Text(if (usd) "Los cobros pueden hacerse en CUP o USD." else "Solo se cobra en CUP.", color = Muted, fontSize = 12.sp)
+                    }
+                    Switch(checked = usd, onCheckedChange = { pendingUsdToggle = it })
+                }
+                if (usd) {
+                    Spacer(Modifier.height(14.dp))
+                    if (rate > 0) Pill("Tasa actual: 1 USD = ${rateText(rate)} CUP", fg = Menta, bg = MentaSoft, icon = Icons.Filled.Check)
+                    else Pill("Sin tasa: fíjala para poder cobrar en USD", fg = MangoText, bg = MangoSoft, icon = Icons.Filled.Warning)
+                    Spacer(Modifier.height(10.dp))
+                    MoneyField("Tasa: CUP por 1 USD", rateInput) { rateInput = it }
+                    val newRate = parseMoney(rateInput)
+                    PrimaryButton("Guardar tasa", Icons.Filled.Check, enabled = newRate > 0 && newRate != rate) { pendingRate = newRate }
+                    if (updatedAt != null && updatedBy != null) {
+                        Spacer(Modifier.height(6.dp))
+                        Text("Última actualización: ${fmtDate(updatedAt)} por $updatedBy", color = Muted, fontSize = 12.sp)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text("Cada venta guarda la tasa del momento: cambiar la tasa no altera las ventas ya cobradas.", color = Muted, fontSize = 12.sp)
+                }
+            }
         }
+
+        item { SectionHeader("Empleados", "Cada empleado entra con su PIN y todo queda guardado a su nombre. Puede haber más de un dueño; todos los dueños ven Ajustes y pueden crear otros dueños.") }
         items(employees) { employee ->
             val isOwnerRow = employee.role == "DUENO"
             Panel {
@@ -1667,11 +1894,49 @@ private fun SettingsScreen(employees: List<Employee>, user: Employee, dao: Cuadr
                     Spacer(Modifier.width(10.dp))
                     Column {
                         Text("Sin internet", fontWeight = FontWeight.Bold, color = Ink)
-                        Text("Productos, turnos, ventas, gastos y cierres viven en este teléfono. El respaldo exportable llega en el bloque de reportes; mientras tanto no borres los datos de la app.", color = Ink, fontSize = 13.sp)
+                        Text("Productos, turnos, ventas, gastos y cierres viven en este teléfono. Mientras tanto no borres los datos de la app.", color = Ink, fontSize = 13.sp)
                     }
                 }
             }
         }
+    }
+
+    pendingUsdToggle?.let { turnOn ->
+        ConfirmDialog(
+            title = if (turnOn) "¿Activar cobros en USD?" else "¿Desactivar cobros en USD?",
+            body = if (turnOn) "Los dependientes podrán cobrar y registrar gastos en USD. Necesitarás fijar la tasa del día."
+                   else "Ya no se podrá cobrar ni gastar en USD. Las ventas y gastos en USD que ya existen se conservan en el historial.",
+            confirmLabel = if (turnOn) "Sí, activar" else "Sí, desactivar",
+            onDismiss = { pendingUsdToggle = null },
+            onConfirm = {
+                val value = turnOn
+                pendingUsdToggle = null
+                scope.launch {
+                    dao.putSetting(AppSetting(KEY_USD_ENABLED, if (value) "1" else "0"))
+                    say(if (value) "Cobros en USD activados." else "Cobros en USD desactivados.")
+                }
+            }
+        )
+    }
+    pendingRate?.let { newRate ->
+        ConfirmDialog(
+            title = "¿Cambiar la tasa?",
+            highlight = "1 USD = ${rateText(newRate)} CUP",
+            body = (if (rate > 0) "Tasa anterior: 1 USD = ${rateText(rate)} CUP.\n\n" else "") +
+                "Cambia el precio en USD que verán los dependientes desde ahora. Las ventas ya cobradas conservan la tasa con que se hicieron. Confirma que es la tasa del día.",
+            confirmLabel = "Sí, guardar tasa",
+            onDismiss = { pendingRate = null },
+            onConfirm = {
+                pendingRate = null
+                scope.launch {
+                    val now = System.currentTimeMillis()
+                    dao.putSetting(AppSetting(KEY_RATE_CENTS, newRate.toString()))
+                    dao.putSetting(AppSetting(KEY_RATE_UPDATED_AT, now.toString()))
+                    dao.putSetting(AppSetting(KEY_RATE_UPDATED_BY, user.name))
+                    say("Tasa actualizada: 1 USD = ${rateText(newRate)} CUP.")
+                }
+            }
+        )
     }
 
     if (confirmCreate) ConfirmDialog(
@@ -1684,9 +1949,9 @@ private fun SettingsScreen(employees: List<Employee>, user: Employee, dao: Cuadr
         onDismiss = { confirmCreate = false },
         onConfirm = {
             confirmCreate = false
-            val clean = name.trim(); val chosenRole = role
+            val clean = name.trim(); val chosenRole = role; val chosenPin = pin
             scope.launch {
-                dao.insertEmployee(Employee(name = clean, pinHash = pinHash(clean, pin), role = chosenRole))
+                dao.insertEmployee(Employee(name = clean, pinHash = hashPin(chosenPin), role = chosenRole))
                 say(if (chosenRole == "DUENO") "Dueño creado: $clean. Ya puede entrar con su PIN y ver Ajustes." else "Dependiente creado: $clean.")
                 name = ""; pin = ""; role = "DEPENDIENTE"
             }
