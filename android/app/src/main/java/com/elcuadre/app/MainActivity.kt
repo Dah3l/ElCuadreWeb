@@ -539,16 +539,11 @@ private fun Sell(products: List<Product>, shift: Shift?, user: Employee, dao: Cu
                         products.firstOrNull { it.id == id }?.let { prod ->
                             "• ${prod.name} × ${trimNum(qty)}  —  ${money(prod.priceCents, currency)} c/u  =  ${money(Math.round(prod.priceCents * qty), currency)}"
                         }
-                    }.joinToString("
-")
+                    }.joinToString("\n")
                     ConfirmDialog(
                         title = "¿Confirmar esta venta?",
                         highlight = "${money(total, currency)}  ·  ${paymentLabel(payment)}",
-                        body = "$lines
-
-Empleado: ${user.name}
-
-Revisa bien: el total de arriba es lo que vas a cobrar y el método es ${paymentLabel(payment).lowercase()} en $currency. Al confirmar se descuenta el inventario y la venta queda guardada en el turno.",
+                        body = "$lines\n\nEmpleado: ${user.name}\n\nRevisa bien: el total de arriba es lo que vas a cobrar y el método es ${paymentLabel(payment).lowercase()} en $currency. Al confirmar se descuenta el inventario y la venta queda guardada en el turno.",
                         confirmLabel = "Sí, cobrar ${money(total, currency)}",
                         onDismiss = { confirmSale = false },
                         onConfirm = {
