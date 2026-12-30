@@ -2,6 +2,8 @@ import { useState, useEffect, createContext, useContext } from 'react';
 import { supabase, getErrorMessage } from './lib/supabase';
 import type { Session } from '@supabase/supabase-js';
 import { ToastProvider } from './components/Toast';
+import { LayoutDashboard, ShoppingCart, Landmark, BookOpen, Receipt, Package, BarChart3, Settings, MoreHorizontal, LogOut, Moon, Sun, X } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import HoyScreen from './screens/HoyScreen';
 import VentasScreen from './screens/VentasScreen';
 import InventarioScreen from './screens/InventarioScreen';
@@ -29,15 +31,19 @@ export const useApp = () => useContext(AppContext);
 
 export type Tab = 'hoy' | 'ventas' | 'gastos' | 'inventario' | 'caja' | 'fiados' | 'reportes' | 'ajustes';
 
-const TABS: { id: Tab; label: string; icon: string }[] = [
-  { id: 'hoy', label: 'Hoy', icon: '📊' },
-  { id: 'ventas', label: 'Ventas', icon: '💰' },
-  { id: 'gastos', label: 'Gastos', icon: '💸' },
-  { id: 'inventario', label: 'Inventario', icon: '📦' },
-  { id: 'caja', label: 'Caja', icon: '🏦' },
-  { id: 'fiados', label: 'Fiados', icon: '📝' },
-  { id: 'reportes', label: 'Reportes', icon: '📈' },
-  { id: 'ajustes', label: 'Ajustes', icon: '⚙️' },
+// Navegación: 4 pestañas principales + "Más" (evita una barra de 8 botones con scroll)
+const PRIMARY_TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
+  { id: 'hoy', label: 'Hoy', icon: LayoutDashboard },
+  { id: 'ventas', label: 'Ventas', icon: ShoppingCart },
+  { id: 'caja', label: 'Caja', icon: Landmark },
+  { id: 'fiados', label: 'Fiados', icon: BookOpen },
+];
+
+const MORE_TABS: { id: Tab; label: string; icon: LucideIcon }[] = [
+  { id: 'gastos', label: 'Gastos', icon: Receipt },
+  { id: 'inventario', label: 'Inventario', icon: Package },
+  { id: 'reportes', label: 'Reportes', icon: BarChart3 },
+  { id: 'ajustes', label: 'Ajustes', icon: Settings },
 ];
 
 function AuthScreen() {
@@ -148,6 +154,7 @@ export default function App() {
   const [dbError, setDbError] = useState<string | null>(null);
   const [userName, setUserName] = useState('');
   const [userEmail, setUserEmail] = useState('');
+  const [moreOpen, setMoreOpen] = useState(false);
 
   // Cargar settings y garantizar que estén disponibles antes de quitar loading
   const loadSettings = async (userId: string) => {
@@ -305,47 +312,110 @@ export default function App() {
         <div className={`min-h-screen ${darkMode ? 'dark bg-gray-900' : 'bg-gray-50'}`}>
           <div className="mx-auto max-w-2xl min-h-screen flex flex-col">
             {/* Header */}
-            <header className="bg-blue-700 dark:bg-gray-800 text-white px-4 py-3 flex items-center justify-between shrink-0 shadow-md">
-              <div>
-                <h1 className="text-lg font-bold text-white">{storeName}</h1>
-                <p className="text-blue-200 dark:text-gray-400 text-xs">
-                  👤 {userName || userEmail}
+            <header className="sticky top-0 z-40 bg-gradient-to-r from-blue-700 to-blue-600 dark:from-gray-800 dark:to-gray-800 text-white px-4 py-3 flex items-center justify-between shrink-0 shadow-md">
+              <div className="min-w-0">
+                <h1 className="text-lg font-bold text-white truncate">{storeName}</h1>
+                <p className="text-blue-100 dark:text-gray-400 text-xs truncate">
+                  {userName || userEmail}
                 </p>
               </div>
-              <button
-                onClick={() => supabase.auth.signOut()}
-                className="text-xs bg-blue-600 dark:bg-gray-700 px-3 py-1.5 rounded-lg hover:bg-blue-500 transition-colors text-white"
-              >
-                Salir
-              </button>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  onClick={toggleDarkMode}
+                  aria-label={darkMode ? 'Activar modo claro' : 'Activar modo oscuro'}
+                  className="p-2 rounded-lg hover:bg-white/10 transition-colors"
+                >
+                  {darkMode ? <Sun size={18} /> : <Moon size={18} />}
+                </button>
+                <button
+                  onClick={() => supabase.auth.signOut()}
+                  aria-label="Cerrar sesión"
+                  className="p-2 rounded-lg hover:bg-white/10 transition-colors"
+                >
+                  <LogOut size={18} />
+                </button>
+              </div>
             </header>
 
             {/* Content */}
-            <main className="flex-1 overflow-y-auto p-4 pb-20">
+            <main className="flex-1 overflow-y-auto p-4 pb-28">
               {settingsLoaded ? renderScreen() : (
                 <div className="text-center py-8 text-gray-500">Cargando configuración...</div>
               )}
             </main>
 
-            {/* Bottom Navigation */}
-            <nav className="fixed bottom-0 left-0 right-0 bg-white dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700 shadow-lg z-50">
-              <div className="mx-auto max-w-2xl">
-                <div className="flex overflow-x-auto" style={{scrollbarWidth: 'none'}}>
-                  {TABS.map(tab => (
+            {/* Menú "Más" */}
+            {moreOpen && (
+              <div className="fixed inset-0 z-40 flex items-end bg-black/40 animate-fade-in" onClick={() => setMoreOpen(false)}>
+                <div
+                  className="w-full bg-white dark:bg-gray-800 rounded-t-2xl p-4 pb-8 shadow-2xl animate-slide-up"
+                  onClick={e => e.stopPropagation()}
+                >
+                  <div className="flex items-center justify-between mb-3">
+                    <h2 className="font-semibold text-gray-800 dark:text-white">Más opciones</h2>
+                    <button onClick={() => setMoreOpen(false)} aria-label="Cerrar menú" className="p-1 text-gray-500 dark:text-gray-400">
+                      <X size={20} />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-4 gap-3">
+                    {MORE_TABS.map(tab => {
+                      const Icon = tab.icon;
+                      const active = activeTab === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          onClick={() => { setActiveTab(tab.id); setMoreOpen(false); }}
+                          className={`flex flex-col items-center gap-1.5 py-3 rounded-xl text-xs font-medium transition-colors ${
+                            active
+                              ? 'bg-blue-50 text-blue-600 dark:bg-blue-900/40 dark:text-blue-300'
+                              : 'text-gray-600 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-gray-700'
+                          }`}
+                        >
+                          <Icon size={22} strokeWidth={active ? 2.5 : 2} />
+                          {tab.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Navegación inferior */}
+            <nav
+              className="fixed bottom-0 left-0 right-0 bg-white/95 dark:bg-gray-800/95 backdrop-blur border-t border-gray-200 dark:border-gray-700 shadow-[0_-4px_16px_rgba(0,0,0,0.05)] z-30"
+              style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+            >
+              <div className="mx-auto max-w-2xl grid grid-cols-5 px-2">
+                {PRIMARY_TABS.map(tab => {
+                  const Icon = tab.icon;
+                  const active = activeTab === tab.id;
+                  return (
                     <button
                       key={tab.id}
-                      onClick={() => setActiveTab(tab.id)}
-                      className={`flex flex-col items-center px-3 py-2 min-w-[64px] text-xs transition-colors ${
-                        activeTab === tab.id
-                          ? 'text-blue-600 dark:text-blue-400 font-semibold'
-                          : 'text-gray-500 dark:text-gray-400'
+                      onClick={() => { setActiveTab(tab.id); setMoreOpen(false); }}
+                      className={`flex flex-col items-center gap-0.5 py-2 text-[11px] transition-colors ${
+                        active ? 'text-blue-600 dark:text-blue-400 font-semibold' : 'text-gray-500 dark:text-gray-400'
                       }`}
                     >
-                      <span className="text-lg mb-0.5">{tab.icon}</span>
-                      <span className="whitespace-nowrap">{tab.label}</span>
+                      <span className={`px-4 py-1 rounded-full transition-colors ${active ? 'bg-blue-100 dark:bg-blue-900/50' : ''}`}>
+                        <Icon size={20} strokeWidth={active ? 2.5 : 2} />
+                      </span>
+                      {tab.label}
                     </button>
-                  ))}
-                </div>
+                  );
+                })}
+                <button
+                  onClick={() => setMoreOpen(true)}
+                  className={`flex flex-col items-center gap-0.5 py-2 text-[11px] transition-colors ${
+                    MORE_TABS.some(t => t.id === activeTab) ? 'text-blue-600 dark:text-blue-400 font-semibold' : 'text-gray-500 dark:text-gray-400'
+                  }`}
+                >
+                  <span className={`px-4 py-1 rounded-full transition-colors ${MORE_TABS.some(t => t.id === activeTab) ? 'bg-blue-100 dark:bg-blue-900/50' : ''}`}>
+                    <MoreHorizontal size={20} />
+                  </span>
+                  Más
+                </button>
               </div>
             </nav>
           </div>
