@@ -52,6 +52,32 @@ class MainActivity : ComponentActivity() {
 
 private fun fmtDate(ts: Long): String = SimpleDateFormat("dd/MM HH:mm", Locale("es")).format(Date(ts))
 
+/** Confirmación obligatoria antes de cualquier acción que mueva dinero o datos. */
+@Composable
+private fun ConfirmDialog(
+    title: String,
+    body: String,
+    confirmLabel: String,
+    danger: Boolean = false,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, fontWeight = FontWeight.Bold) },
+        text = { Text(body) },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = if (danger) ButtonDefaults.buttonColors(containerColor = Danger) else ButtonDefaults.buttonColors()
+            ) { Text(confirmLabel) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+    )
+}
+
+private fun paymentLabel(payment: String): String = if (payment == "EFECTIVO") "Efectivo" else "Transferencia"
+
 @Composable
 private fun App(dao: CuadreDao) {
     val employees by dao.employees().collectAsStateWithLifecycle(emptyList())
@@ -63,6 +89,7 @@ private fun App(dao: CuadreDao) {
     var user by remember { mutableStateOf<Employee?>(null) }
     var tab by remember { mutableStateOf("Hoy") }
     var message by remember { mutableStateOf("") }
+    var confirmLogout by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
 
@@ -97,7 +124,7 @@ private fun App(dao: CuadreDao) {
                         color = if (openShift == null) Warn else Accent, fontSize = 13.sp
                     )
                 }
-                TextButton(onClick = { user = null }) { Text("Salir") }
+                TextButton(onClick = { confirmLogout = true }) { Text("Salir") }
             }
             if (message.isNotBlank()) {
                 Spacer(Modifier.height(6.dp))
@@ -105,7 +132,10 @@ private fun App(dao: CuadreDao) {
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Hoy", "Vender", "Inventario", "Gastos", "Caja", "Ajustes").forEach { name ->
+                // Ajustes solo existe en la vista del dueño.
+                val tabs = if (current.role == "DUENO") listOf("Hoy", "Vender", "Inventario", "Gastos", "Caja", "Ajustes")
+                           else listOf("Hoy", "Vender", "Inventario", "Gastos", "Caja")
+                tabs.forEach { name ->
                     FilterChip(selected = tab == name, onClick = { tab = name }, label = { Text(name) })
                 }
             }
@@ -120,10 +150,19 @@ private fun App(dao: CuadreDao) {
                     val intent = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }
                     context.startActivity(Intent.createChooser(intent, "Compartir cierre"))
                 }
-                else -> Settings(employees, current, dao, ::say)
+                "Ajustes" -> if (current.role == "DUENO") Settings(employees, current, dao, ::say)
+                             else Today(openShift, shiftSales, shiftExpenses, products, sales, expenses) { tab = it }
+                else -> Today(openShift, shiftSales, shiftExpenses, products, sales, expenses) { tab = it }
             }
         }
     }
+    if (confirmLogout) ConfirmDialog(
+        title = "¿Salir de tu sesión?",
+        body = "Vas a salir como ${current.name}." + if (openShift != null) " Ojo: el turno de ${openShift!!.employeeName} sigue abierto; salir no lo cierra ni mueve dinero." else " No hay turno abierto.",
+        confirmLabel = "Sí, salir",
+        onDismiss = { confirmLogout = false },
+        onConfirm = { confirmLogout = false; tab = "Hoy"; user = null }
+    )
 }
 
 @Composable
@@ -131,6 +170,7 @@ private fun CreateOwner(onCreate: (String, String) -> Unit) {
     var name by remember { mutableStateOf("") }
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(24.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Center) {
         Text("El Cuadre", fontSize = 36.sp, fontWeight = FontWeight.Bold)
         Text("Crea el dueño del negocio. Todo queda guardado en este teléfono, sin internet.", color = Color.Gray)
@@ -141,9 +181,16 @@ private fun CreateOwner(onCreate: (String, String) -> Unit) {
         Spacer(Modifier.height(12.dp))
         Button(onClick = {
             if (name.isBlank() || pin.length < 4) error = "Escribe tu nombre y un PIN de al menos 4 números."
-            else onCreate(name.trim(), pin)
+            else { error = ""; confirm = true }
         }, Modifier.fillMaxWidth().height(54.dp)) { Text("Crear negocio") }
     }
+    if (confirm) ConfirmDialog(
+        title = "¿Crear el negocio?",
+        body = "Dueño: ${name.trim()}\n\nSerá el primer dueño, con acceso total: Ajustes, empleados, otros dueños y todo el dinero. Guarda bien tu PIN; sin él no podrás entrar como dueño.",
+        confirmLabel = "Sí, crear dueño",
+        onDismiss = { confirm = false },
+        onConfirm = { confirm = false; onCreate(name.trim(), pin) }
+    )
 }
 
 @Composable
@@ -269,6 +316,7 @@ private fun Sell(products: List<Product>, shift: Shift?, user: Employee, dao: Cu
     var cart by remember { mutableStateOf<Map<Long, Double>>(emptyMap()) }
     var payment by remember { mutableStateOf("EFECTIVO") }
     var currency by remember { mutableStateOf("CUP") }
+    var confirmSale by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val visible = products.filter { it.name.contains(query, true) || it.category.contains(query, true) }
     val total = cart.entries.sumOf { (id, qty) -> Math.round((products.firstOrNull { it.id == id }?.priceCents ?: 0) * qty) }
@@ -313,21 +361,36 @@ private fun Sell(products: List<Product>, shift: Shift?, user: Employee, dao: Cu
                 Text("Ganancia bruta: ${money(total - cost, currency)}", color = Color.Gray, fontSize = 12.sp)
                 Spacer(Modifier.height(8.dp))
                 Button(
-                    onClick = {
-                        val activeShift = shift ?: return@Button
-                        scope.launch {
+                    onClick = { confirmSale = true },
+                    enabled = shift != null && cart.isNotEmpty(), modifier = Modifier.fillMaxWidth().height(52.dp)
+                ) { Text("Cobrar") }
+                if (confirmSale && shift != null) {
+                    val lines = cart.entries.mapNotNull { (id, qty) ->
+                        products.firstOrNull { it.id == id }?.let { prod ->
+                            "• ${prod.name} × ${trimNum(qty)} = ${money(Math.round(prod.priceCents * qty), currency)}"
+                        }
+                    }.joinToString("\n")
+                    ConfirmDialog(
+                        title = "¿Confirmar esta venta?",
+                        body = "$lines\n\nTotal: ${money(total, currency)}\nPago: ${paymentLabel(payment)} en $currency\nEmpleado: ${user.name}\n\nAl confirmar se descuenta el inventario y la venta queda guardada en el turno. Revisa el monto y el tipo de pago antes de seguir.",
+                        confirmLabel = "Sí, cobrar ${money(total, currency)}",
+                        onDismiss = { confirmSale = false },
+                        onConfirm = {
+                            confirmSale = false
+                            val activeShift = shift
+                            if (activeShift != null) scope.launch {
                             val saleId = dao.insertSale(Sale(shiftId = activeShift.id, employeeId = user.id, employeeName = user.name, payment = payment, currency = currency, totalCents = total, costCents = cost))
                             val items = cart.entries.mapNotNull { (id, qty) ->
                                 products.firstOrNull { it.id == id }?.let { p -> SaleItem(saleId = saleId, productId = p.id, productName = p.name, quantity = qty, priceCents = p.priceCents, costCents = p.costCents) }
                             }
                             dao.insertSaleItems(items)
                             items.forEach { dao.addStock(it.productId, -it.quantity, System.currentTimeMillis(), user.id) }
-                            cart = emptyMap()
-                            say("Venta guardada por ${money(total, currency)} a nombre de ${user.name}.")
+                                cart = emptyMap()
+                                say("Venta guardada por ${money(total, currency)} a nombre de ${user.name}.")
+                            }
                         }
-                    },
-                    enabled = shift != null && cart.isNotEmpty(), modifier = Modifier.fillMaxWidth().height(52.dp)
-                ) { Text("Cobrar") }
+                    )
+                }
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -339,6 +402,7 @@ private fun Inventory(products: List<Product>, user: Employee, dao: CuadreDao, s
     var editing by remember { mutableStateOf<Product?>(null) }
     var showForm by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
+    var pendingMove by remember { mutableStateOf<Pair<Product, Double>?>(null) }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().padding(horizontal = 18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -359,8 +423,8 @@ private fun Inventory(products: List<Product>, user: Employee, dao: CuadreDao, s
                             TextButton(onClick = { editing = product; showForm = true }) { Text("Editar") }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { scope.launch { dao.addStock(product.id, 1.0, System.currentTimeMillis(), user.id); dao.insertStockMove(StockMove(productId = product.id, productName = product.name, employeeId = user.id, employeeName = user.name, delta = 1.0, reason = "Entrada rápida")); say("Entrada registrada en ${product.name}.") } }) { Text("+1 entrada") }
-                            OutlinedButton(onClick = { scope.launch { dao.addStock(product.id, -1.0, System.currentTimeMillis(), user.id); dao.insertStockMove(StockMove(productId = product.id, productName = product.name, employeeId = user.id, employeeName = user.name, delta = -1.0, reason = "Ajuste -1")); say("Ajuste registrado en ${product.name}.") } }) { Text("−1 ajuste") }
+                            OutlinedButton(onClick = { pendingMove = product to 1.0 }) { Text("+1 entrada") }
+                            OutlinedButton(onClick = { pendingMove = product to -1.0 }) { Text("−1 ajuste") }
                         }
                     }
                 }
@@ -369,6 +433,23 @@ private fun Inventory(products: List<Product>, user: Employee, dao: CuadreDao, s
         }
     }
     if (showForm) ProductDialog(editing, user, dao, { showForm = false }, say)
+    pendingMove?.let { (product, delta) ->
+        ConfirmDialog(
+            title = if (delta > 0) "¿Registrar entrada de stock?" else "¿Registrar ajuste de stock?",
+            body = "${product.name}\nStock actual: ${trimNum(product.stock)} ${product.unit}\nCambio: ${if (delta > 0) "+1" else "−1"} ${product.unit}\nStock resultante: ${trimNum(product.stock + delta)} ${product.unit}\nEmpleado: ${user.name}\n\nEl movimiento queda guardado a tu nombre.",
+            confirmLabel = if (delta > 0) "Sí, sumar 1" else "Sí, restar 1",
+            danger = delta < 0,
+            onDismiss = { pendingMove = null },
+            onConfirm = {
+                pendingMove = null
+                scope.launch {
+                    dao.addStock(product.id, delta, System.currentTimeMillis(), user.id)
+                    dao.insertStockMove(StockMove(productId = product.id, productName = product.name, employeeId = user.id, employeeName = user.name, delta = delta, reason = if (delta > 0) "Entrada rápida" else "Ajuste -1"))
+                    say(if (delta > 0) "Entrada registrada en ${product.name}." else "Ajuste registrado en ${product.name}.")
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -380,6 +461,9 @@ private fun ProductDialog(product: Product?, user: Employee, dao: CuadreDao, clo
     var price by remember { mutableStateOf(product?.let { (it.priceCents / 100.0).toString() } ?: "") }
     var stock by remember { mutableStateOf(product?.stock?.let { trimNum(it) } ?: "0") }
     var minStock by remember { mutableStateOf(product?.minStock?.let { trimNum(it) } ?: "5") }
+    var error by remember { mutableStateOf("") }
+    var confirmSave by remember { mutableStateOf(false) }
+    var confirmRetire by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     AlertDialog(
         onDismissRequest = close,
@@ -393,28 +477,51 @@ private fun ProductDialog(product: Product?, user: Employee, dao: CuadreDao, clo
                 MoneyField("Precio CUP", price) { price = it }
                 Field("Stock actual", stock, number = true) { stock = it }
                 Field("Avisar si baja de", minStock, number = true) { minStock = it }
+                if (error.isNotBlank()) Text(error, color = Danger)
             }
         },
         confirmButton = {
             Button(onClick = {
-                if (name.isBlank()) return@Button
-                scope.launch {
+                if (name.isBlank()) { error = "Escribe el nombre del producto."; return@Button }
+                error = ""; confirmSave = true
+            }) { Text("Guardar") }
+        },
+        dismissButton = {
+            Row {
+                if (product != null) TextButton(onClick = { confirmRetire = true }) { Text("Retirar", color = Danger) }
+                TextButton(onClick = close) { Text("Cancelar") }
+            }
+        }
+    )
+    if (confirmSave) ConfirmDialog(
+        title = if (product == null) "¿Crear este producto?" else "¿Guardar estos cambios?",
+        body = "${name.trim()}\nCategoría: ${category.ifBlank { "General" }} · Unidad: ${unit.ifBlank { "unidad" }}\nCosto: ${money(parseMoney(cost))}\nPrecio: ${money(parseMoney(price))}\nStock: ${stock.ifBlank { "0" }} · Avisar si baja de ${minStock.ifBlank { "5" }}" +
+            if (product != null) "\n\nAntes: costo ${money(product.costCents)}, precio ${money(product.priceCents)}, stock ${trimNum(product.stock)}. Los cambios afectan ventas futuras; las ya guardadas conservan su precio y costo." else "",
+        confirmLabel = "Sí, guardar",
+        onDismiss = { confirmSave = false },
+        onConfirm = {
+            confirmSave = false
+            scope.launch {
                     val value = Product(
                         id = product?.id ?: 0, name = name.trim(), category = category.ifBlank { "General" }, unit = unit.ifBlank { "unidad" },
                         costCents = parseMoney(cost), priceCents = parseMoney(price), stock = stock.toDoubleOrNull() ?: 0.0,
                         minStock = minStock.toDoubleOrNull() ?: 5.0, updatedAt = System.currentTimeMillis(), updatedBy = user.id
                     )
-                    if (product == null) dao.insertProduct(value) else dao.updateProduct(value)
-                    say("Producto guardado: ${value.name}.")
-                    close()
-                }
-            }) { Text("Guardar") }
-        },
-        dismissButton = {
-            Row {
-                if (product != null) TextButton(onClick = { scope.launch { dao.deactivateProduct(product.id, System.currentTimeMillis(), user.id); say("Producto retirado: ${product.name}."); close() } }) { Text("Retirar", color = Danger) }
-                TextButton(onClick = close) { Text("Cancelar") }
+                if (product == null) dao.insertProduct(value) else dao.updateProduct(value)
+                say("Producto guardado: ${value.name}.")
+                close()
             }
+        }
+    )
+    if (confirmRetire && product != null) ConfirmDialog(
+        title = "¿Retirar este producto?",
+        body = "${product.name} dejará de aparecer para vender, con stock ${trimNum(product.stock)} ${product.unit}. Su historial de ventas se conserva. Esta acción queda a nombre de ${user.name}.",
+        confirmLabel = "Sí, retirar",
+        danger = true,
+        onDismiss = { confirmRetire = false },
+        onConfirm = {
+            confirmRetire = false
+            scope.launch { dao.deactivateProduct(product.id, System.currentTimeMillis(), user.id); say("Producto retirado: ${product.name}."); close() }
         }
     )
 }
@@ -425,6 +532,8 @@ private fun Expenses(shiftExpenses: List<Expense>, all: List<Expense>, shift: Sh
     var amount by remember { mutableStateOf("") }
     var payment by remember { mutableStateOf("EFECTIVO") }
     var currency by remember { mutableStateOf("CUP") }
+    var error by remember { mutableStateOf("") }
+    var confirmExpense by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
@@ -438,14 +547,10 @@ private fun Expenses(shiftExpenses: List<Expense>, all: List<Expense>, shift: Sh
                 FilterChip(currency == "CUP", { currency = "CUP" }, label = { Text("CUP") })
                 FilterChip(currency == "USD", { currency = "USD" }, label = { Text("USD") })
             }
+            if (error.isNotBlank()) Text(error, color = Danger)
             Button(onClick = {
-                val active = shift ?: return@Button
-                if (concept.isBlank() || parseMoney(amount) <= 0) return@Button
-                scope.launch {
-                    dao.insertExpense(Expense(shiftId = active.id, employeeId = user.id, employeeName = user.name, concept = concept.trim(), payment = payment, currency = currency, amountCents = parseMoney(amount)))
-                    say("Gasto guardado a nombre de ${user.name}.")
-                    concept = ""; amount = ""
-                }
+                if (concept.isBlank() || parseMoney(amount) <= 0) { error = "Escribe el concepto y un monto mayor que cero."; return@Button }
+                error = ""; confirmExpense = true
             }, enabled = shift != null, modifier = Modifier.fillMaxWidth()) { Text("Guardar gasto") }
             Spacer(Modifier.height(8.dp))
             Text("Este turno: ${money(shiftExpenses.filter { it.currency == "CUP" }.sumOf { it.amountCents })}", fontWeight = FontWeight.Bold)
@@ -463,6 +568,21 @@ private fun Expenses(shiftExpenses: List<Expense>, all: List<Expense>, shift: Sh
         }
         item { Spacer(Modifier.height(16.dp)) }
     }
+    if (confirmExpense && shift != null) ConfirmDialog(
+        title = "¿Confirmar este gasto?",
+        body = "Concepto: ${concept.trim()}\nMonto: ${money(parseMoney(amount), currency)}\nPago: ${paymentLabel(payment)} en $currency\nEmpleado: ${user.name}\n\nEste gasto se descuenta del cierre del turno. Revisa el monto y el tipo de pago.",
+        confirmLabel = "Sí, guardar gasto",
+        onDismiss = { confirmExpense = false },
+        onConfirm = {
+            confirmExpense = false
+            val active = shift
+            if (active != null) scope.launch {
+                dao.insertExpense(Expense(shiftId = active.id, employeeId = user.id, employeeName = user.name, concept = concept.trim(), payment = payment, currency = currency, amountCents = parseMoney(amount)))
+                say("Gasto guardado a nombre de ${user.name}.")
+                concept = ""; amount = ""
+            }
+        }
+    )
 }
 
 @Composable
@@ -472,6 +592,9 @@ private fun Cash(shift: Shift?, shifts: List<Shift>, sales: List<Sale>, expenses
     var countedCup by remember { mutableStateOf("") }
     var countedUsd by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var confirmOpen by remember { mutableStateOf(false) }
+    var confirmClose by remember { mutableStateOf(false) }
+    var confirmShare by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     fun expected(currency: String, opening: Long): Long =
@@ -488,12 +611,7 @@ private fun Cash(shift: Shift?, shifts: List<Shift>, sales: List<Sale>, expenses
                 Text("Empleado: ${user.name}. El fondo es el efectivo con que empieza la caja.", color = Color.Gray)
                 MoneyField("Fondo inicial CUP", openingCup) { openingCup = it }
                 MoneyField("Fondo inicial USD", openingUsd) { openingUsd = it }
-                Button(onClick = {
-                    scope.launch {
-                        dao.insertShift(Shift(employeeId = user.id, employeeName = user.name, openingCupCents = parseMoney(openingCup), openingUsdCents = parseMoney(openingUsd)))
-                        say("Turno abierto para ${user.name}.")
-                    }
-                }, Modifier.fillMaxWidth().height(52.dp)) { Text("Abrir mi turno") }
+                Button(onClick = { confirmOpen = true }, Modifier.fillMaxWidth().height(52.dp)) { Text("Abrir mi turno") }
             }
         } else {
             val expCup = expected("CUP", shift.openingCupCents)
@@ -524,32 +642,52 @@ private fun Cash(shift: Shift?, shifts: List<Shift>, sales: List<Sale>, expenses
                     color = if (diffUsd == 0L) Accent else Danger, fontWeight = FontWeight.Bold
                 )
                 Field("Nota del cierre", note) { note = it }
-                Button(onClick = {
-                    scope.launch {
-                        val closed = shift.copy(
+                Button(onClick = { confirmClose = true }, Modifier.fillMaxWidth().height(52.dp)) { Text("Cerrar turno") }
+                if (confirmClose) ConfirmDialog(
+                    title = "¿Cerrar el turno?",
+                    body = "Empleado del turno: ${shift.employeeName}\nCierra: ${user.name}\n\nCUP esperado: ${money(expCup)} · contado: ${money(parseMoney(countedCup))} · diferencia: ${money(diffCup)}\nUSD esperado: ${money(expUsd, "USD")} · contado: ${money(parseMoney(countedUsd), "USD")} · diferencia: ${money(diffUsd, "USD")}\nTransferencias CUP: ${money(transfers("CUP"))} · USD: ${money(transfers("USD"), "USD")}" +
+                        (if (note.isNotBlank()) "\nNota: ${note.trim()}" else "") +
+                        "\n\nAl cerrar, el turno queda guardado en el historial y ya no se puede vender ni gastar en él. Si hay diferencia, quedará registrada tal cual.",
+                    confirmLabel = "Sí, cerrar turno",
+                    danger = diffCup != 0L || diffUsd != 0L,
+                    onDismiss = { confirmClose = false },
+                    onConfirm = {
+                        confirmClose = false
+                        scope.launch {
+                            val closed = shift.copy(
                             closedAt = System.currentTimeMillis(), countedCupCents = parseMoney(countedCup), countedUsdCents = parseMoney(countedUsd),
                             expectedCupCents = expCup, expectedUsdCents = expUsd, transferCupCents = transfers("CUP"), transferUsdCents = transfers("USD"),
                             note = note.trim(), closedBy = user.id
                         )
-                        dao.updateShift(closed)
-                        say("Turno cerrado. Diferencia CUP: ${money(diffCup)}.")
+                            dao.updateShift(closed)
+                            say("Turno cerrado. Diferencia CUP: ${money(diffCup)}.")
+                        }
                     }
-                }, Modifier.fillMaxWidth().height(52.dp)) { Text("Cerrar turno") }
+                )
                 Spacer(Modifier.height(8.dp))
-                OutlinedButton(onClick = {
-                    share(
+                OutlinedButton(onClick = { confirmShare = true }, Modifier.fillMaxWidth()) { Text("Compartir resumen por WhatsApp") }
+                if (confirmShare) ConfirmDialog(
+                    title = "¿Compartir el resumen?",
+                    body = "Se abrirá WhatsApp u otra app para enviar el cierre de ${shift.employeeName}: ventas, esperado, contado, diferencia y transferencias. Revisa que los montos contados sean los correctos antes de enviarlo.",
+                    confirmLabel = "Sí, compartir",
+                    onDismiss = { confirmShare = false },
+                    onConfirm = {
+                        confirmShare = false
+                        share(
                         "CIERRE DE TURNO — El Cuadre\nEmpleado: ${shift.employeeName}\nApertura: ${fmtDate(shift.openedAt)}\n" +
                             "Ventas CUP: ${money(sales.filter { it.currency == "CUP" }.sumOf { it.totalCents })}\n" +
                             "Efectivo esperado CUP: ${money(expCup)}\nEfectivo contado CUP: ${money(parseMoney(countedCup))}\nDiferencia CUP: ${money(diffCup)}\n" +
                             "Transferencias CUP: ${money(transfers("CUP"))}\nEfectivo esperado USD: ${money(expUsd, "USD")}\n" +
                             "Efectivo contado USD: ${money(parseMoney(countedUsd), "USD")}\nDiferencia USD: ${money(diffUsd, "USD")}\n" +
-                            if (note.isNotBlank()) "Nota: $note" else ""
-                    )
-                }, Modifier.fillMaxWidth()) { Text("Compartir resumen por WhatsApp") }
+                                if (note.isNotBlank()) "Nota: $note" else ""
+                        )
+                    }
+                )
                 Text("Para cambiar de turno: cierra este y el siguiente empleado entra con su PIN y abre el suyo con el fondo que queda.", color = Color.Gray, fontSize = 12.sp)
             }
         }
         item { Text("Historial de turnos", fontWeight = FontWeight.Bold, fontSize = 18.sp) }
+        // (diálogos de caja al final de la pantalla)
         items(shifts.take(30)) { itemShift ->
             Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                 Column(Modifier.padding(14.dp)) {
@@ -565,44 +703,89 @@ private fun Cash(shift: Shift?, shifts: List<Shift>, sales: List<Sale>, expenses
         }
         item { Spacer(Modifier.height(16.dp)) }
     }
+    if (confirmOpen && shift == null) ConfirmDialog(
+        title = "¿Abrir tu turno?",
+        body = "Empleado: ${user.name}\nFondo inicial CUP: ${money(parseMoney(openingCup))}\nFondo inicial USD: ${money(parseMoney(openingUsd), "USD")}\n\nEse fondo es el efectivo con que empieza la caja y contra él se calculará el cierre. Cuenta bien antes de confirmar.",
+        confirmLabel = "Sí, abrir turno",
+        onDismiss = { confirmOpen = false },
+        onConfirm = {
+            confirmOpen = false
+            scope.launch {
+                dao.insertShift(Shift(employeeId = user.id, employeeName = user.name, openingCupCents = parseMoney(openingCup), openingUsdCents = parseMoney(openingUsd)))
+                say("Turno abierto para ${user.name}.")
+            }
+        }
+    )
 }
 
 @Composable
 private fun Settings(employees: List<Employee>, user: Employee, dao: CuadreDao, say: (String) -> Unit) {
+    // Defensa extra: aunque algo navegara hasta aquí, un dependiente no ve Ajustes.
+    if (user.role != "DUENO") {
+        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
+            Text("Ajustes solo para dueños", fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            Text("Tu cuenta es de dependiente. Pide a un dueño que haga este cambio con su PIN.", color = Color.Gray)
+        }
+        return
+    }
     var name by remember { mutableStateOf("") }
     var pin by remember { mutableStateOf("") }
+    var role by remember { mutableStateOf("DEPENDIENTE") }
+    var error by remember { mutableStateOf("") }
+    var confirmCreate by remember { mutableStateOf(false) }
+    var pendingRetire by remember { mutableStateOf<Employee?>(null) }
+    var pendingRole by remember { mutableStateOf<Pair<Employee, String>?>(null) }
     val scope = rememberCoroutineScope()
+    val owners = employees.count { it.role == "DUENO" }
+
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Text("Empleados", fontWeight = FontWeight.Bold, fontSize = 20.sp)
-            Text("Cada empleado entra con su PIN y todo queda guardado a su nombre.", color = Color.Gray)
+            Text("Cada empleado entra con su PIN y todo queda guardado a su nombre. Puede haber más de un dueño; todos los dueños ven Ajustes y pueden crear otros dueños.", color = Color.Gray)
         }
         items(employees) { employee ->
             Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(employee.name, fontWeight = FontWeight.Bold)
-                        Text(if (employee.role == "DUENO") "Dueño" else "Dependiente", color = Color.Gray, fontSize = 12.sp)
+                Column(Modifier.padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(employee.name + if (employee.id == user.id) " (tú)" else "", fontWeight = FontWeight.Bold)
+                            Text(if (employee.role == "DUENO") "Dueño · acceso total" else "Dependiente", color = Color.Gray, fontSize = 12.sp)
+                        }
                     }
-                    if (user.role == "DUENO" && employee.id != user.id) {
-                        TextButton(onClick = { scope.launch { dao.deactivateEmployee(employee.id); say("Empleado retirado: ${employee.name}. Su historial se conserva.") } }) { Text("Retirar", color = Danger) }
+                    if (employee.id != user.id) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                            if (employee.role != "DUENO") {
+                                OutlinedButton(onClick = { pendingRole = employee to "DUENO" }) { Text("Hacer dueño") }
+                            } else if (owners > 1) {
+                                OutlinedButton(onClick = { pendingRole = employee to "DEPENDIENTE" }) { Text("Pasar a dependiente") }
+                            }
+                            if (!(employee.role == "DUENO" && owners <= 1)) {
+                                TextButton(onClick = { pendingRetire = employee }) { Text("Retirar", color = Danger) }
+                            }
+                        }
                     }
                 }
             }
         }
-        if (user.role == "DUENO") item {
+        item {
             Spacer(Modifier.height(8.dp))
-            Text("Añadir dependiente", fontWeight = FontWeight.Bold)
+            Text("Añadir empleado", fontWeight = FontWeight.Bold)
+            Text("Elige el rol: un dueño tiene acceso total, incluidos Ajustes y crear otros dueños.", color = Color.Gray, fontSize = 12.sp)
             Field("Nombre", name) { name = it }
             Field("PIN de 4 a 6 números", pin, pin = true) { pin = it.filter { c -> c.isDigit() }.take(6) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(role == "DEPENDIENTE", { role = "DEPENDIENTE" }, label = { Text("Dependiente") })
+                FilterChip(role == "DUENO", { role = "DUENO" }, label = { Text("Dueño") })
+            }
+            if (error.isNotBlank()) Text(error, color = Danger)
             Button(onClick = {
-                if (name.isBlank() || pin.length < 4) return@Button
-                scope.launch {
-                    dao.insertEmployee(Employee(name = name.trim(), pinHash = pinHash(name.trim(), pin), role = "DEPENDIENTE"))
-                    say("Dependiente creado: ${name.trim()}.")
-                    name = ""; pin = ""
+                val clean = name.trim()
+                when {
+                    clean.isBlank() || pin.length < 4 -> error = "Escribe el nombre y un PIN de al menos 4 números."
+                    employees.any { it.name.equals(clean, ignoreCase = true) } -> error = "Ya existe un empleado con ese nombre. Usa otro para que cada PIN quede claro."
+                    else -> { error = ""; confirmCreate = true }
                 }
-            }, Modifier.fillMaxWidth()) { Text("Crear empleado") }
+            }, Modifier.fillMaxWidth()) { Text(if (role == "DUENO") "Crear dueño" else "Crear dependiente") }
         }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = AccentSoft)) {
@@ -613,5 +796,56 @@ private fun Settings(employees: List<Employee>, user: Employee, dao: CuadreDao, 
             }
             Spacer(Modifier.height(16.dp))
         }
+    }
+
+    if (confirmCreate) ConfirmDialog(
+        title = if (role == "DUENO") "¿Crear otro dueño?" else "¿Crear este dependiente?",
+        body = "Nombre: ${name.trim()}\nRol: ${if (role == "DUENO") "Dueño" else "Dependiente"}\nCreado por: ${user.name}\n\n" +
+            if (role == "DUENO") "Ojo: un dueño tiene acceso total al dinero, a Ajustes, a retirar empleados y a crear más dueños. Confirma solo si es de tu entera confianza y entrégale su PIN en persona."
+            else "Podrá vender, gastar y cerrar turnos con su PIN, pero no verá Ajustes ni podrá crear empleados.",
+        confirmLabel = if (role == "DUENO") "Sí, crear dueño" else "Sí, crear dependiente",
+        danger = role == "DUENO",
+        onDismiss = { confirmCreate = false },
+        onConfirm = {
+            confirmCreate = false
+            val clean = name.trim(); val chosenRole = role
+            scope.launch {
+                dao.insertEmployee(Employee(name = clean, pinHash = pinHash(clean, pin), role = chosenRole))
+                say(if (chosenRole == "DUENO") "Dueño creado: $clean. Ya puede entrar con su PIN y ver Ajustes." else "Dependiente creado: $clean.")
+                name = ""; pin = ""; role = "DEPENDIENTE"
+            }
+        }
+    )
+    pendingRetire?.let { employee ->
+        ConfirmDialog(
+            title = "¿Retirar a ${employee.name}?",
+            body = "Rol actual: ${if (employee.role == "DUENO") "Dueño" else "Dependiente"}.\n\nYa no podrá entrar con su PIN. Su historial de ventas, gastos y cierres se conserva a su nombre. Esta acción la hace ${user.name}.",
+            confirmLabel = "Sí, retirar",
+            danger = true,
+            onDismiss = { pendingRetire = null },
+            onConfirm = {
+                pendingRetire = null
+                scope.launch { dao.deactivateEmployee(employee.id); say("Empleado retirado: ${employee.name}. Su historial se conserva.") }
+            }
+        )
+    }
+    pendingRole?.let { (employee, newRole) ->
+        ConfirmDialog(
+            title = if (newRole == "DUENO") "¿Hacer dueño a ${employee.name}?" else "¿Pasar a dependiente a ${employee.name}?",
+            body = if (newRole == "DUENO")
+                "Tendrá acceso total: dinero, Ajustes, retirar empleados y crear más dueños, con su mismo PIN. Confirma solo si es de tu entera confianza."
+            else
+                "Perderá el acceso a Ajustes y ya no podrá crear ni retirar empleados. Seguirá entrando con su mismo PIN como dependiente.",
+            confirmLabel = if (newRole == "DUENO") "Sí, hacer dueño" else "Sí, pasar a dependiente",
+            danger = true,
+            onDismiss = { pendingRole = null },
+            onConfirm = {
+                pendingRole = null
+                scope.launch {
+                    dao.updateEmployeeRole(employee.id, newRole)
+                    say(if (newRole == "DUENO") "${employee.name} ahora es dueño." else "${employee.name} ahora es dependiente.")
+                }
+            }
+        )
     }
 }

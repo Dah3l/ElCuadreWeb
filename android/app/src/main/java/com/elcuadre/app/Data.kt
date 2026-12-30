@@ -105,6 +105,7 @@ interface CuadreDao {
     @Query("SELECT * FROM employees WHERE active=1 ORDER BY name") fun employees(): Flow<List<Employee>>
     @Insert suspend fun insertEmployee(e: Employee): Long
     @Query("UPDATE employees SET active=0 WHERE id=:id") suspend fun deactivateEmployee(id: Long)
+    @Query("UPDATE employees SET role=:role WHERE id=:id") suspend fun updateEmployeeRole(id: Long, role: String)
 
     @Query("SELECT * FROM products WHERE active=1 ORDER BY category, name") fun products(): Flow<List<Product>>
     @Insert suspend fun insertProduct(p: Product): Long

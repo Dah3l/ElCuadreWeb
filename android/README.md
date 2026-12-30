@@ -12,6 +12,12 @@ Todo se guarda en el teléfono, sin internet ni cuentas.
 - Gastos por turno, efectivo/transferencia, CUP/USD.
 - Hoy: ventas, ganancia, efectivo vs transferencia, stock bajo y últimas ventas.
 
+## Confirmaciones y dueños
+
+- Diálogo de confirmación con resumen antes de cobrar, guardar gasto, abrir/cerrar turno, compartir cierre, entradas/ajustes de stock, crear/editar/retirar producto, crear/retirar empleados, cambiar roles y salir. El carrito (+/−) no confirma porque aún no mueve dinero; la confirmación va al cobrar.
+- Ajustes solo aparece en la vista de un dueño; un dependiente no ve la pestaña.
+- Puede haber más de un dueño: al añadir empleado se elige Dependiente o Dueño, y un dueño puede promover a otro empleado o pasarlo a dependiente. No se puede retirar ni degradar al último dueño.
+
 Pendiente bloque siguiente: fiados, reportes día/semana/mes, respaldo exportable, conteo por denominaciones.
 
 ## Compilar
