@@ -56,7 +56,13 @@ data class Shift(
     val transferCupCents: Long? = null,
     val transferUsdCents: Long? = null,
     val note: String = "",
-    val closedBy: Long? = null
+    val closedBy: Long? = null,
+    // IPV (inventario a precio de venta) del turno. Ver ipvOf() y CashScreen.
+    @ColumnInfo(defaultValue = "0") val ipvOpenCents: Long = 0,
+    val ipvEntriesCents: Long? = null,      // entradas de stock valoradas a precio de venta
+    val ipvSalesCents: Long? = null,        // ventas del turno valoradas a precio de venta
+    val ipvTheoreticalCents: Long? = null,  // teórico = inicial + entradas − ventas
+    val ipvCountedCents: Long? = null       // conteo físico al cerrar, a precio de venta
 )
 
 /**
@@ -172,6 +178,12 @@ fun Sale.counted(): Boolean = !voided && !(currency == "USD" && exchangeRateCent
 
 fun Expense.counted(): Boolean = !voided
 
+/** IPV: inventario a precio de venta = Σ (stock × precio de venta), en CUP (centavos). */
+fun ipvOf(products: List<Product>): Long = products.sumOf { Math.round(it.stock * it.priceCents) }
+
+/** Costo del inventario = Σ (stock × costo), en CUP (centavos). Solo para el dueño. */
+fun costOf(products: List<Product>): Long = products.sumOf { Math.round(it.stock * it.costCents) }
+
 private const val PIN_PREFIX = "pbkdf2\$"
 private const val PBKDF2_ITERATIONS = 120_000
 
@@ -263,6 +275,17 @@ abstract class CuadreDao {
     @Query("SELECT * FROM settings") abstract fun settings(): Flow<List<AppSetting>>
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun putSetting(s: AppSetting)
 
+    @Query("SELECT * FROM stock_moves ORDER BY createdAt") abstract fun stockMoves(): Flow<List<StockMove>>
+
+    /** Aplica movimientos de stock (p. ej. conteo de cierre) y los registra, todo o nada. */
+    @Transaction
+    open suspend fun applyStockMoves(moves: List<StockMove>, now: Long, byId: Long) {
+        moves.forEach { m ->
+            addStock(m.productId, m.delta, now, byId)
+            insertStockMove(m)
+        }
+    }
+
     /** Venta completa o nada: valida stock, guarda venta y líneas, descuenta inventario y deja registro. */
     @Transaction
     open suspend fun recordSale(sale: Sale, items: List<SaleItem>, employeeName: String, employeeId: Long, now: Long): Long {
@@ -328,9 +351,20 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
+/** 2 → 3: campos del IPV en cada turno (inicial, entradas, ventas, teórico y conteo). */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE shifts ADD COLUMN ipvOpenCents INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE shifts ADD COLUMN ipvEntriesCents INTEGER")
+        db.execSQL("ALTER TABLE shifts ADD COLUMN ipvSalesCents INTEGER")
+        db.execSQL("ALTER TABLE shifts ADD COLUMN ipvTheoreticalCents INTEGER")
+        db.execSQL("ALTER TABLE shifts ADD COLUMN ipvCountedCents INTEGER")
+    }
+}
+
 @Database(
     entities = [Employee::class, Product::class, Shift::class, Sale::class, SaleItem::class, Expense::class, StockMove::class, AppSetting::class],
-    version = 2, exportSchema = false
+    version = 3, exportSchema = false
 )
 abstract class CuadreDb : RoomDatabase() {
     abstract fun dao(): CuadreDao
@@ -338,7 +372,7 @@ abstract class CuadreDb : RoomDatabase() {
         @Volatile private var instance: CuadreDb? = null
         fun get(context: Context): CuadreDb = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, CuadreDb::class.java, "elcuadre.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
                 .also { instance = it }
         }

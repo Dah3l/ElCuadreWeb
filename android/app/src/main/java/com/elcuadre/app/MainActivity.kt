@@ -33,7 +33,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,6 +42,7 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 
 // ---------------------------------------------------------------------------
 // Identidad visual "Cuadre": azul noche + mango, verde para ingresos, coral para salidas.
@@ -126,7 +126,7 @@ private fun Panel(
 
 @Composable
 private fun SectionHeader(title: String, subtitle: String? = null) {
-    Column(Modifier.padding(top = 4.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
         Text(title, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Ink)
         if (subtitle != null) Text(subtitle, color = Muted, fontSize = 13.sp)
     }
@@ -142,7 +142,7 @@ private fun Pill(text: String, fg: Color, bg: Color, icon: ImageVector? = null) 
             Icon(icon, null, tint = fg, modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(4.dp))
         }
-        Text(text, color = fg, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, color = fg, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
     }
 }
 
@@ -190,7 +190,7 @@ private fun PrimaryButton(
             Icon(icon, null, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
     }
 }
 
@@ -204,7 +204,7 @@ private fun SecondaryButton(
 ) {
     OutlinedButton(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth().height(46.dp),
+        modifier = modifier.fillMaxWidth().height(48.dp),
         shape = RoundedCornerShape(14.dp),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = if (danger) Coral else Night),
         border = BorderStroke(1.dp, if (danger) Coral.copy(alpha = 0.5f) else Line)
@@ -213,7 +213,7 @@ private fun SecondaryButton(
             Icon(icon, null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
         }
-        Text(text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
     }
 }
 
@@ -232,7 +232,7 @@ private fun <T> Segmented(
         options.forEach { (value, label, icon) ->
             val on = value == selected
             Row(
-                Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(12.dp))
+                Modifier.weight(1f).height(46.dp).clip(RoundedCornerShape(12.dp))
                     .background(if (on) Night else Color.Transparent)
                     .clickable { onSelect(value) },
                 horizontalArrangement = Arrangement.Center,
@@ -242,7 +242,7 @@ private fun <T> Segmented(
                     Icon(icon, null, tint = if (on) Color.White else Muted, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                 }
-                Text(label, color = if (on) Color.White else Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1)
+                Text(label, color = if (on) Color.White else Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
             }
         }
     }
@@ -320,8 +320,9 @@ private fun KpiTile(title: String, value: String, icon: ImageVector, tint: Color
     Panel(modifier, onClick = onClick) {
         IconBubble(icon, tint, bg, 36.dp)
         Spacer(Modifier.height(12.dp))
-        Text(title, color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(value, fontWeight = FontWeight.Bold, fontSize = 19.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(2.dp))
+        Text(value, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink)
     }
 }
 
@@ -331,7 +332,7 @@ private fun QuickTile(label: String, icon: ImageVector, tint: Color, bg: Color, 
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconBubble(icon, tint, bg, 40.dp)
             Spacer(Modifier.width(12.dp))
-            Text(label, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Ink)
         }
     }
 }
@@ -369,7 +370,7 @@ private fun ConfirmDialog(
         },
         title = { Text(title, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 if (highlight != null) {
                     Text(
                         highlight, fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Night,
@@ -451,7 +452,7 @@ private fun BoxScope.FlashToast(text: String, onDismiss: () -> Unit) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.Check, null, tint = Mango, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(10.dp))
-                Text(text, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(text, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             }
         }
     }
@@ -470,11 +471,11 @@ private fun AppTopBar(title: String, shiftText: String, shiftOpen: Boolean, onLo
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(8.dp).clip(CircleShape).background(if (shiftOpen) Menta else Mango))
                     Spacer(Modifier.width(6.dp))
-                    Text(shiftText, color = OnNightMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(shiftText, color = OnNightMuted, fontSize = 12.sp)
                 }
             }
             IconButton(onClick = onLogout) { Icon(Icons.Filled.ExitToApp, "Cerrar sesión", tint = Color.White) }
@@ -488,7 +489,7 @@ private fun RowScope.BarItem(label: String, icon: ImageVector, selected: Boolean
         selected = selected,
         onClick = onClick,
         icon = { Icon(icon, contentDescription = label) },
-        label = { Text(label, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1) },
+        label = { Text(label, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal) },
         colors = NavigationBarItemDefaults.colors(
             selectedIconColor = Night, selectedTextColor = Night, indicatorColor = Mango,
             unselectedIconColor = Muted, unselectedTextColor = Muted
@@ -550,6 +551,7 @@ private fun App(dao: CuadreDao) {
     val sales by dao.sales().collectAsStateWithLifecycle(emptyList())
     val expenses by dao.expenses().collectAsStateWithLifecycle(emptyList())
     val saleItems by dao.saleItems().collectAsStateWithLifecycle(emptyList())
+    val stockMoves by dao.stockMoves().collectAsStateWithLifecycle(emptyList())
     val settings by dao.settings().collectAsStateWithLifecycle(emptyList())
     var user by remember { mutableStateOf<Employee?>(null) }
     var tab by remember { mutableStateOf("Hoy") }
@@ -609,7 +611,7 @@ private fun App(dao: CuadreDao) {
                         "Vender" -> SellScreen(products, countedItems, openShift, current, dao, usd, rate, ::say)
                         "Inventario" -> InventoryScreen(products, current, dao, ::say)
                         "Gastos" -> ExpensesScreen(expenses, openShift, current, dao, usd, rate, ::say)
-                        "Caja" -> CashScreen(openShift, shifts, sales, expenses, saleItems, current, dao, usd, ::say,
+                        "Caja" -> CashScreen(openShift, shifts, sales, expenses, saleItems, products, stockMoves, current, dao, usd, ::say,
                             onClosed = { tab = "Hoy"; user = null }) { text ->
                             val intent = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }
                             context.startActivity(Intent.createChooser(intent, "Compartir cierre"))
@@ -772,6 +774,7 @@ private fun TodayScreen(
         )
         add(Kpi("Gastos CUP", money(shiftExpenses.filter { it.currency == "CUP" }.sumOf { it.amountCents }),
             Icons.Filled.Receipt, Coral, CoralSoft, "Gastos"))
+        add(Kpi("IPV actual", money(ipvOf(products)), Icons.Filled.Inventory2, Sky, SkySoft, "Inventario"))
     }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -801,8 +804,8 @@ private fun TodayScreen(
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text("Stock bajo: ${low.size} producto(s)", fontWeight = FontWeight.Bold, color = MangoText)
-                        Text(low.take(3).joinToString(" · ") { "${it.name} (${trimNum(it.stock)} ${it.unit})" },
-                            color = Muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(low.joinToString(" · ") { "${it.name} (${trimNum(it.stock)} ${it.unit})" },
+                            color = Muted, fontSize = 12.sp)
                     }
                     Icon(Icons.Filled.ArrowForward, null, tint = MangoText)
                 }
@@ -830,8 +833,9 @@ private fun TodayScreen(
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(money(sale.totalCents, sale.currency), fontWeight = FontWeight.Bold, color = Ink)
-                        Text("${sale.employeeName} · ${fmtDate(sale.createdAt)}", color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${sale.employeeName} · ${fmtDate(sale.createdAt)}", color = Muted, fontSize = 12.sp)
                     }
+                    Spacer(Modifier.width(8.dp))
                     Pill(paymentLabel(sale.payment), fg = Menta, bg = MentaSoft)
                 }
             }
@@ -841,7 +845,7 @@ private fun TodayScreen(
 
 // ---------------------------------------------------------------------------
 // Vender: buscador único arriba, cuadrícula de productos en el centro y
-// una barra de carrito fija abajo. El carrito completo se revisa en una hoja.
+// una barra de carrito fija abajo. El carrito se revisa en una hoja de altura fija.
 // ---------------------------------------------------------------------------
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -955,10 +959,7 @@ private fun SellScreen(
                     ) {
                         Column(Modifier.padding(12.dp)) {
                             Row(verticalAlignment = Alignment.Top) {
-                                Text(
-                                    product.name, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Ink,
-                                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
-                                )
+                                Text(product.name, fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Ink, modifier = Modifier.weight(1f))
                                 if (inCart) Box(
                                     Modifier.size(26.dp).clip(CircleShape).background(Night),
                                     contentAlignment = Alignment.Center
@@ -969,7 +970,7 @@ private fun SellScreen(
                             Spacer(Modifier.height(4.dp))
                             Text(
                                 if (low) "Quedan ${trimNum(product.stock)} ${product.unit}" else product.category,
-                                color = if (low) MangoText else Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                                color = if (low) MangoText else Muted, fontSize = 12.sp
                             )
                             Spacer(Modifier.height(10.dp))
                             Pill(money(chargeFor(product.priceCents, currency, rate), currency), fg = Night, bg = MangoSoft)
@@ -993,11 +994,11 @@ private fun SellScreen(
                 Column(Modifier.weight(1f)) {
                     Text(
                         if (cart.isEmpty()) "Carrito vacío" else "${trimNum(cartCount)} producto(s) en el carrito",
-                        color = Muted, fontSize = 12.sp, maxLines = 1
+                        color = Muted, fontSize = 12.sp
                     )
                     Text(
                         if (cart.isEmpty()) money(0, currency) else money(total, currency),
-                        fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis
+                        fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Ink
                     )
                 }
                 Button(
@@ -1015,57 +1016,72 @@ private fun SellScreen(
         }
     }
 
-    if (cartOpen) ModalBottomSheet(onDismissRequest = { cartOpen = false }, containerColor = Crema) {
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+    if (cartOpen) {
+        // Hoja de altura fija: la lista del carrito se desplaza dentro; los botones de acción quedan anclados abajo.
+        ModalBottomSheet(
+            onDismissRequest = { cartOpen = false },
+            containerColor = Crema,
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ) {
-            SectionHeader("Carrito", "Ajusta cantidades y revisa antes de cobrar")
+            Column(
+                Modifier.fillMaxWidth().height(640.dp).padding(horizontal = 16.dp).padding(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                SectionHeader("Resumen de la venta", "Ajusta cantidades y revisa antes de cobrar")
 
-            cart.entries.forEach { (id, qty) ->
-                val product = byId[id] ?: return@forEach
-                Panel {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(product.name, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                "${money(chargeFor(product.priceCents, currency, rate), currency)} c/u",
-                                color = Muted, fontSize = 12.sp
-                            )
-                        }
-                        QtyStepper(qty, onMinus = { setQty(id, qty - 1) }, onPlus = { setQty(id, qty + 1) })
+                LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (cart.isEmpty()) item {
+                        EmptyState(Icons.Filled.ShoppingCart, "Carrito vacío", "Cierra esta hoja y toca un producto para añadirlo.")
                     }
-                    Text(
-                        "Subtotal: ${money(chargeFor(Math.round(product.priceCents * qty), currency, rate), currency)}",
-                        color = Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.align(Alignment.End)
-                    )
+                    items(cart.entries.toList(), key = { it.key }) { (id, qty) ->
+                        val product = byId[id]
+                        if (product != null) Panel {
+                            Text(product.name, fontWeight = FontWeight.Bold, color = Ink, fontSize = 15.sp)
+                            Text("${money(chargeFor(product.priceCents, currency, rate), currency)} c/u", color = Muted, fontSize = 12.sp)
+                            Spacer(Modifier.height(8.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "Subtotal ${money(chargeFor(Math.round(product.priceCents * qty), currency, rate), currency)}",
+                                    color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f)
+                                )
+                                QtyStepper(qty, onMinus = { setQty(id, qty - 1) }, onPlus = { setQty(id, qty + 1) })
+                            }
+                        }
+                    }
+                    if (cart.isNotEmpty()) item {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Segmented(
+                                listOf(
+                                    Triple("EFECTIVO", "Efectivo", Icons.Filled.Payments),
+                                    Triple("TRANSFERENCIA", "Transferencia", Icons.Filled.AccountBalanceWallet)
+                                ),
+                                selected = payment,
+                                onSelect = { payment = it }
+                            )
+                            if (canUsd) Segmented(
+                                listOf(Triple("CUP", "CUP", null), Triple("USD", "USD", null)),
+                                selected = currency,
+                                onSelect = { currencyChoice = it }
+                            )
+                            if (user.role == "DUENO") Text("Ganancia bruta: ${money(totalCup - cost)} CUP", color = Muted, fontSize = 12.sp)
+                        }
+                    }
                 }
-            }
 
-            if (cart.isEmpty()) EmptyState(Icons.Filled.ShoppingCart, "Carrito vacío", "Toca un producto para añadirlo.")
-
-            if (cart.isNotEmpty()) {
-                Segmented(
-                    listOf(
-                        Triple("EFECTIVO", "Efectivo", Icons.Filled.Payments),
-                        Triple("TRANSFERENCIA", "Transferencia", Icons.Filled.AccountBalanceWallet)
-                    ),
-                    selected = payment,
-                    onSelect = { payment = it }
-                )
-                if (canUsd) Segmented(
-                    listOf(Triple("CUP", "CUP", null), Triple("USD", "USD", null)),
-                    selected = currency,
-                    onSelect = { currencyChoice = it }
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Total", color = Muted, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                    Text(money(total, currency), fontWeight = FontWeight.Bold, fontSize = 26.sp, color = Ink)
+                // Pie fijo: total y acciones siempre visibles.
+                if (cart.isNotEmpty()) {
+                    Panel {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Total", color = Muted, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                            Text(money(total, currency), fontWeight = FontWeight.Bold, fontSize = 24.sp, color = Ink)
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        PrimaryButton("Cobrar · ${paymentLabel(payment)}", Icons.Filled.Check, enabled = shift != null) { confirmSale = true }
+                        if (shift == null) Text("Abre un turno en Caja para cobrar.", color = MangoText, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                        Spacer(Modifier.height(8.dp))
+                        SecondaryButton("Vaciar carrito", Icons.Filled.Delete, danger = true) { confirmClear = true }
+                    }
                 }
-                if (user.role == "DUENO") Text("Ganancia bruta: ${money(totalCup - cost)} CUP", color = Muted, fontSize = 12.sp)
-                PrimaryButton("Cobrar · ${paymentLabel(payment)}", Icons.Filled.Check, enabled = shift != null) { confirmSale = true }
-                if (shift == null) Text("Abre un turno en Caja para cobrar.", color = MangoText, fontSize = 12.sp)
-                SecondaryButton("Vaciar carrito", Icons.Filled.Delete, danger = true) { confirmClear = true }
             }
         }
     }
@@ -1136,6 +1152,8 @@ private fun InventoryScreen(products: List<Product>, user: Employee, dao: Cuadre
     val scope = rememberCoroutineScope()
     val filtered = products.filter { it.name.contains(query, true) || it.category.contains(query, true) }
     val existingCategories = products.map { it.category }.distinct().sorted()
+    val ipv = ipvOf(products)
+    val cost = costOf(products)
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1150,6 +1168,27 @@ private fun InventoryScreen(products: List<Product>, user: Employee, dao: Cuadre
                 Text("Nuevo", fontWeight = FontWeight.Bold)
             }
         }
+
+        // IPV: inventario valorado a precio de venta, y a costo solo para el dueño.
+        Panel(tint = Night, borderColor = Night) {
+            Text("IPV · inventario a precio de venta", color = OnNightMuted, fontSize = 12.sp)
+            Spacer(Modifier.height(2.dp))
+            Text(money(ipv), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 24.sp)
+            if (user.role == "DUENO") {
+                Spacer(Modifier.height(10.dp))
+                Row {
+                    Column(Modifier.weight(1f)) {
+                        Text("Costo del inventario", color = OnNightMuted, fontSize = 12.sp)
+                        Text(money(cost), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("Ganancia potencial", color = OnNightMuted, fontSize = 12.sp)
+                        Text(money(ipv - cost), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    }
+                }
+            }
+        }
+
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
@@ -1169,19 +1208,23 @@ private fun InventoryScreen(products: List<Product>, user: Employee, dao: Cuadre
                 Panel(borderColor = if (low) Mango else Line) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(product.name, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                "${product.category} · " + (if (user.role == "DUENO") "costo ${money(product.costCents)} · " else "") + "precio ${money(product.priceCents)}",
-                                color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
-                            )
+                            Text(product.name, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Ink)
+                            Text(product.category, color = Muted, fontSize = 12.sp)
                         }
                         IconButton(onClick = { editing = product; showForm = true }) {
                             Icon(Icons.Filled.Edit, "Editar ${product.name}", tint = Night)
                         }
                     }
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Pill("Precio ${money(product.priceCents)}", fg = Night, bg = MangoSoft)
+                        if (user.role == "DUENO") Pill("Costo ${money(product.costCents)}", fg = Muted, bg = Track)
+                    }
                     Spacer(Modifier.height(8.dp))
                     if (low) Pill("Stock bajo · ${trimNum(product.stock)} ${product.unit}", fg = MangoText, bg = MangoSoft, icon = Icons.Filled.Warning)
                     else Pill("Stock ${trimNum(product.stock)} ${product.unit}", fg = Menta, bg = MentaSoft, icon = Icons.Filled.Check)
+                    Spacer(Modifier.height(4.dp))
+                    Text("IPV de este producto: ${money(Math.round(product.stock * product.priceCents))}", color = Muted, fontSize = 12.sp)
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SecondaryButton("+1 entrada", Icons.Filled.Add, Modifier.weight(1f)) { pendingMove = product to 1.0 }
@@ -1203,8 +1246,8 @@ private fun InventoryScreen(products: List<Product>, user: Employee, dao: Cuadre
             onConfirm = {
                 pendingMove = null
                 scope.launch {
-                    dao.addStock(product.id, delta, System.currentTimeMillis(), user.id)
-                    dao.insertStockMove(StockMove(productId = product.id, productName = product.name, employeeId = user.id, employeeName = user.name, delta = delta, reason = if (delta > 0) "Entrada rápida" else "Ajuste -1"))
+                    dao.applyStockMoves(listOf(StockMove(productId = product.id, productName = product.name, employeeId = user.id, employeeName = user.name,
+                        delta = delta, reason = if (delta > 0) "Entrada rápida" else "Ajuste -1")), System.currentTimeMillis(), user.id)
                     say(if (delta > 0) "Entrada registrada en ${product.name}." else "Ajuste registrado en ${product.name}.")
                 }
             }
@@ -1416,10 +1459,10 @@ private fun ExpensesScreen(
                     IconBubble(Icons.Filled.Receipt, if (expense.voided) Muted else Coral, if (expense.voided) Track else CoralSoft, 36.dp)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(expense.concept, fontWeight = FontWeight.SemiBold, color = if (expense.voided) Muted else Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(expense.concept, fontWeight = FontWeight.SemiBold, color = if (expense.voided) Muted else Ink)
                         Text(
                             "${expense.employeeName} · ${fmtDate(expense.createdAt)} · ${paymentLabel(expense.payment)} · ${expense.category}",
-                            color = Muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+                            color = Muted, fontSize = 12.sp
                         )
                         if (expense.voided) Text("Anulado: ${expense.voidReason}", color = Coral, fontSize = 12.sp)
                     }
@@ -1479,7 +1522,7 @@ private fun ExpensesScreen(
 }
 
 // ---------------------------------------------------------------------------
-// Caja: apertura, cierre, historial e anulaciones
+// Caja: apertura, IPV del turno, conteo, cierre, historial y anulaciones
 // ---------------------------------------------------------------------------
 
 private data class HistoryRequest(val title: String, val sales: List<Sale>)
@@ -1509,6 +1552,7 @@ private fun SaleHistoryDialog(
                                     color = if (sale.voided) Muted else Ink)
                                 Text("${fmtDate(sale.createdAt)} · ${sale.employeeName}", color = Muted, fontSize = 12.sp)
                             }
+                            Spacer(Modifier.width(8.dp))
                             when {
                                 sale.voided -> Pill("Anulada", fg = Coral, bg = CoralSoft)
                                 sale.currency == "USD" && sale.exchangeRateCents == 0L -> Pill("Sin tasa · no cuenta", fg = Muted, bg = Track)
@@ -1522,12 +1566,12 @@ private fun SaleHistoryDialog(
                         Spacer(Modifier.height(8.dp))
                         if (lines.isEmpty()) Text("Sin detalle de productos guardado.", color = Muted, fontSize = 12.sp)
                         lines.forEach { item ->
-                            Row(Modifier.padding(vertical = 2.dp)) {
-                                Text("${item.productName} × ${trimNum(item.quantity)}", Modifier.weight(1f), color = Ink, fontSize = 13.sp)
+                            Column(Modifier.padding(vertical = 3.dp)) {
+                                Text("${item.productName} × ${trimNum(item.quantity)}", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                 Text(
-                                    "${money(chargeFor(item.priceCents, sale.currency, sale.exchangeRateCents), sale.currency)} c/u = " +
+                                    "${money(chargeFor(item.priceCents, sale.currency, sale.exchangeRateCents), sale.currency)} c/u · total " +
                                         money(chargeFor(Math.round(item.priceCents * item.quantity), sale.currency, sale.exchangeRateCents), sale.currency),
-                                    fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Ink
+                                    color = Muted, fontSize = 12.sp
                                 )
                             }
                         }
@@ -1552,16 +1596,100 @@ private fun SaleHistoryDialog(
 @Composable
 private fun CashTile(title: String, amount: String, summary: String, icon: ImageVector, tint: Color, bg: Color, modifier: Modifier = Modifier, onHistory: () -> Unit) {
     Panel(modifier) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconBubble(icon, tint, bg, 34.dp)
-            Spacer(Modifier.width(8.dp))
-            Text(title, color = Muted, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        }
-        Spacer(Modifier.height(10.dp))
-        Text(amount, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(summary, color = Muted, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        IconBubble(icon, tint, bg, 34.dp)
+        Spacer(Modifier.height(8.dp))
+        Text(title, color = Muted, fontSize = 12.sp)
+        Text(amount, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = Ink)
+        Text(summary, color = Muted, fontSize = 11.sp)
         Spacer(Modifier.height(10.dp))
         SecondaryButton("Ver historial", Icons.Filled.List, onClick = onHistory)
+    }
+}
+
+@Composable
+private fun IpvLine(label: String, value: String, strong: Boolean = false, valueColor: Color = Ink) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = if (strong) Ink else Muted, fontWeight = if (strong) FontWeight.Bold else FontWeight.Normal, fontSize = 14.sp, modifier = Modifier.weight(1f))
+        Text(value, color = valueColor, fontWeight = if (strong) FontWeight.Bold else FontWeight.SemiBold, fontSize = 14.sp)
+    }
+}
+
+/** Tabla del IPV del turno: inicial + entradas − ventas = teórico; contado y diferencia. */
+@Composable
+private fun IpvPanel(opening: Long, entries: Long, sales: Long, counted: Long?) {
+    val theoretical = opening + entries - sales
+    Panel {
+        Text("IPV del turno · a precio de venta", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Ink)
+        Text("Inicial + entradas − ventas = lo que debería haber", color = Muted, fontSize = 12.sp)
+        Spacer(Modifier.height(10.dp))
+        IpvLine("IPV inicial", money(opening))
+        IpvLine("+ Entradas de stock", money(entries))
+        IpvLine("− Ventas del turno", money(sales))
+        HorizontalDivider(Modifier.padding(vertical = 8.dp), color = Line)
+        IpvLine("= IPV teórico", money(theoretical), strong = true)
+        Spacer(Modifier.height(6.dp))
+        if (counted == null) {
+            Text("Cuenta el inventario antes de cerrar: ahí se compara con lo que realmente hay.", color = MangoText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        } else {
+            IpvLine("IPV contado", money(counted), strong = true)
+            val diff = counted - theoretical
+            val (text, fg, bg) = when {
+                diff == 0L -> Triple("Cuadra exacto", Menta, MentaSoft)
+                diff < 0 -> Triple("Faltante de ${money(-diff)}", Coral, CoralSoft)
+                else -> Triple("Sobrante de ${money(diff)}", Sky, SkySoft)
+            }
+            Spacer(Modifier.height(6.dp))
+            Pill(text, fg = fg, bg = bg, icon = if (diff < 0) Icons.Filled.Warning else Icons.Filled.Check)
+        }
+    }
+}
+
+/** Conteo físico: el sistema propone el stock actual; el empleado corrige lo que hay en realidad. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CountSheet(
+    products: List<Product>,
+    previous: Map<Long, Double>?,
+    onSave: (Map<Long, Double>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val texts = remember(products) {
+        mutableStateMapOf(*products.map { p ->
+            p.id to (previous?.get(p.id)?.let { trimNum(it) } ?: trimNum(p.stock))
+        }.toTypedArray())
+    }
+    val parsed = products.associate { p -> p.id to (texts[p.id]?.replace(',', '.')?.toDoubleOrNull() ?: p.stock) }
+    val badUnit = products.firstOrNull { p -> p.unit.equals("unidad", true) && parsed[p.id]?.let { it < 0 || it % 1.0 != 0.0 } == true }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Crema,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
+        Column(Modifier.fillMaxWidth().height(640.dp).padding(horizontal = 16.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SectionHeader("Conteo de inventario", "Cuenta lo que hay de verdad. Lo que no coincida queda registrado en el cierre.")
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(products, key = { it.id }) { p ->
+                    Panel {
+                        Text(p.name, fontWeight = FontWeight.Bold, color = Ink)
+                        Text("Sistema: ${trimNum(p.stock)} ${p.unit}", color = Muted, fontSize = 12.sp)
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedTextField(
+                            value = texts[p.id] ?: "",
+                            onValueChange = { v -> texts[p.id] = v.filter { c -> c.isDigit() || c == '.' || c == ',' } },
+                            label = { Text("Lo que hay") },
+                            singleLine = true,
+                            shape = FieldShape,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Night, focusedLabelColor = Night, cursorColor = Night),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+            if (badUnit != null) Text("${badUnit.name} se cuenta por unidad: escribe un número entero.", color = Coral, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            PrimaryButton("Guardar conteo", Icons.Filled.Check, enabled = badUnit == null) { onSave(parsed) }
+        }
     }
 }
 
@@ -1572,6 +1700,8 @@ private fun CashScreen(
     allSales: List<Sale>,
     allExpenses: List<Expense>,
     saleItems: List<SaleItem>,
+    products: List<Product>,
+    stockMoves: List<StockMove>,
     user: Employee,
     dao: CuadreDao,
     usd: Boolean,
@@ -1584,6 +1714,8 @@ private fun CashScreen(
     var countedCup by remember { mutableStateOf("") }
     var countedUsd by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var counts by remember { mutableStateOf<Map<Long, Double>?>(null) }
+    var countOpen by remember { mutableStateOf(false) }
     var confirmOpen by remember { mutableStateOf(false) }
     var confirmClose by remember { mutableStateOf(false) }
     var confirmShare by remember { mutableStateOf(false) }
@@ -1622,8 +1754,18 @@ private fun CashScreen(
     val expUsd = expected("USD", shift?.openingUsdCents ?: 0L)
     val diffCup = parseMoney(countedCup) - expCup
     val diffUsd = parseMoney(countedUsd) - expUsd
-    // El cierre exige contar el efectivo de cada moneda que se usa.
-    val countsReady = countedCup.isNotBlank() && (!usd || countedUsd.isNotBlank())
+
+    // IPV del turno abierto: entradas de stock (a precio de venta) y ventas del turno.
+    val priceById = products.associate { it.id to it.priceCents }
+    val shiftSaleIds = sales.map { it.id }.toSet()
+    val ipvEntries = if (shift == null) 0L else stockMoves
+        .filter { it.createdAt >= shift.openedAt && it.delta > 0 && it.reason != "Conteo de cierre" }
+        .sumOf { Math.round(it.delta * (priceById[it.productId] ?: 0L)) }
+    val ipvSales = saleItems.filter { it.saleId in shiftSaleIds }.sumOf { Math.round(it.priceCents * it.quantity) }
+    val ipvCounted = counts?.let { c -> products.sumOf { p -> Math.round((c[p.id] ?: p.stock) * p.priceCents) } }
+
+    // El cierre exige contar el efectivo de cada moneda que se usa y el inventario.
+    val countsReady = countedCup.isNotBlank() && (!usd || countedUsd.isNotBlank()) && counts != null
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (shift == null) {
@@ -1641,22 +1783,37 @@ private fun CashScreen(
                 SectionHeader("Cerrar turno de ${shift.employeeName}", "Abierto ${fmtDate(shift.openedAt)} · fondo ${money(shift.openingCupCents)}" + if (usd) " / ${money(shift.openingUsdCents, "USD")}" else "")
             }
             item {
+                IpvPanel(shift.ipvOpenCents, ipvEntries, ipvSales, ipvCounted)
+            }
+            item {
                 Text("Cada apartado trae su resumen y su historial: ventas agrupadas por venta, con fecha, hora, productos, cantidad y precio.", color = Muted, fontSize = 12.sp)
             }
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
                     CashTile("Efectivo esperado CUP", money(expCup), tileSummary("CUP", "EFECTIVO"), Icons.Filled.Payments, Menta, MentaSoft, Modifier.weight(1f)) { openHistory(shift.id, "CUP", "EFECTIVO") }
                     CashTile("Transferencias CUP", money(transfers("CUP")), tileSummary("CUP", "TRANSFERENCIA"), Icons.Filled.AccountBalanceWallet, Sky, SkySoft, Modifier.weight(1f)) { openHistory(shift.id, "CUP", "TRANSFERENCIA") }
                 }
             }
             if (usd) item {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
                     CashTile("Efectivo esperado USD", money(expUsd, "USD"), tileSummary("USD", "EFECTIVO"), Icons.Filled.Payments, MangoText, MangoSoft, Modifier.weight(1f)) { openHistory(shift.id, "USD", "EFECTIVO") }
                     CashTile("Transferencias USD", money(transfers("USD"), "USD"), tileSummary("USD", "TRANSFERENCIA"), Icons.Filled.AccountBalanceWallet, Sky, SkySoft, Modifier.weight(1f)) { openHistory(shift.id, "USD", "TRANSFERENCIA") }
                 }
             }
             item {
                 SecondaryButton("Ver todas las ventas de este turno (${sales.size})", Icons.Filled.List) { openHistory(shift.id) }
+            }
+            item {
+                Panel {
+                    Text("Conteo de inventario", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Ink)
+                    Text(
+                        if (counts == null) "Cuenta lo que hay en las estanterías antes de cerrar."
+                        else "Inventario contado: ${products.size} producto(s).",
+                        color = Muted, fontSize = 12.sp
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    SecondaryButton(if (counts == null) "Contar inventario" else "Volver a contar", Icons.Filled.Inventory2) { countOpen = true }
+                }
             }
             item {
                 Panel {
@@ -1686,7 +1843,10 @@ private fun CashScreen(
                 }
             }
             item {
-                if (!countsReady) Text("Cuenta el efectivo antes de cerrar el turno.", color = MangoText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                if (!countsReady) Text(
+                    "Antes de cerrar: cuenta el inventario y el efectivo.",
+                    color = MangoText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                )
                 PrimaryButton("Cerrar turno y salir", Icons.Filled.Check, enabled = countsReady, danger = diffCup != 0L || diffUsd != 0L) { confirmClose = true }
             }
             item {
@@ -1702,12 +1862,13 @@ private fun CashScreen(
         }
         if (visibleShifts.isEmpty()) item { EmptyState(Icons.Filled.AccountBalanceWallet, "Todavía no hay turnos", "Cuando abras y cierres turnos aparecerán aquí.") }
         items(visibleShifts.take(50)) { itemShift ->
-            val shiftSales = allSales.filter { it.shiftId == itemShift.id && it.counted() }
+            val shiftSalesList = allSales.filter { it.shiftId == itemShift.id && it.counted() }
             Panel {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("${itemShift.employeeName} · ${fmtDate(itemShift.openedAt)}", fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${itemShift.employeeName} · ${fmtDate(itemShift.openedAt)}", fontWeight = FontWeight.Bold, color = Ink)
                     }
+                    Spacer(Modifier.width(8.dp))
                     if (itemShift.closedAt == null) Pill("Abierto ahora", fg = Menta, bg = MentaSoft)
                     else Pill("Cerrado", fg = Muted, bg = Track)
                 }
@@ -1715,14 +1876,28 @@ private fun CashScreen(
                 if (itemShift.closedAt != null) {
                     val diff = (itemShift.countedCupCents ?: 0L) - (itemShift.expectedCupCents ?: 0L)
                     Text(
-                        "Cerrado ${fmtDate(itemShift.closedAt)} · esperado ${money(itemShift.expectedCupCents ?: 0L)} · contado ${money(itemShift.countedCupCents ?: 0L)} · diferencia ${money(diff)}",
-                        color = if (diff == 0L) Menta else Coral, fontSize = 12.sp
+                        "Cerrado ${fmtDate(itemShift.closedAt)}",
+                        color = Muted, fontSize = 12.sp
+                    )
+                    Text(
+                        "Efectivo esperado ${money(itemShift.expectedCupCents ?: 0L)} · contado ${money(itemShift.countedCupCents ?: 0L)} · diferencia ${money(diff)}",
+                        color = if (diff == 0L) Menta else Coral, fontSize = 12.sp, fontWeight = FontWeight.SemiBold
                     )
                     Text("Transferencias CUP ${money(itemShift.transferCupCents ?: 0L)} · USD ${money(itemShift.transferUsdCents ?: 0L, "USD")}", color = Muted, fontSize = 12.sp)
+                    val counted = itemShift.ipvCountedCents
+                    if (counted != null) {
+                        val theo = itemShift.ipvTheoreticalCents ?: 0L
+                        val ipvDiff = counted - theo
+                        Text(
+                            "IPV: inicial ${money(itemShift.ipvOpenCents)} · teórico ${money(theo)} · contado ${money(counted)} · " +
+                                when { ipvDiff == 0L -> "cuadra"; ipvDiff < 0 -> "faltante ${money(-ipvDiff)}"; else -> "sobrante ${money(ipvDiff)}" },
+                            color = if (ipvDiff < 0) Coral else Muted, fontSize = 12.sp
+                        )
+                    }
                     if (itemShift.note.isNotBlank()) Text(itemShift.note, color = Muted, fontSize = 12.sp)
                 }
                 Text(
-                    "${shiftSales.size} venta(s) · CUP ${money(shiftSales.filter { it.currency == "CUP" }.sumOf { it.totalCents })} · USD ${money(shiftSales.filter { it.currency == "USD" }.sumOf { it.totalCents }, "USD")}",
+                    "${shiftSalesList.size} venta(s) · CUP ${money(shiftSalesList.filter { it.currency == "CUP" }.sumOf { it.totalCents })} · USD ${money(shiftSalesList.filter { it.currency == "USD" }.sumOf { it.totalCents }, "USD")}",
                     color = Muted, fontSize = 12.sp
                 )
                 Spacer(Modifier.height(10.dp))
@@ -1735,6 +1910,13 @@ private fun CashScreen(
             }
         }
     }
+
+    if (countOpen) CountSheet(
+        products = products,
+        previous = counts,
+        onSave = { result -> counts = result; countOpen = false; say("Inventario contado. Ahora puedes cerrar el turno.") },
+        onDismiss = { countOpen = false }
+    )
 
     history?.let { req ->
         SaleHistoryDialog(
@@ -1764,21 +1946,36 @@ private fun CashScreen(
 
     if (shift != null && confirmClose) ConfirmDialog(
         title = "¿Cerrar el turno?",
-        body = "Empleado del turno: ${shift.employeeName}\nCierra: ${user.name}\n\nCUP esperado: ${money(expCup)} · contado: ${money(parseMoney(countedCup))} · diferencia: ${money(diffCup)}" +
+        body = "Empleado del turno: ${shift.employeeName}\nCierra: ${user.name}\n\n" +
+            "CUP esperado: ${money(expCup)} · contado: ${money(parseMoney(countedCup))} · diferencia: ${money(diffCup)}" +
             (if (usd) "\nUSD esperado: ${money(expUsd, "USD")} · contado: ${money(parseMoney(countedUsd), "USD")} · diferencia: ${money(diffUsd, "USD")}" else "") +
+            "\nIPV teórico: ${money(shift.ipvOpenCents + ipvEntries - ipvSales)} · contado: ${money(ipvCounted ?: 0L)}" +
             "\nTransferencias CUP: ${money(transfers("CUP"))}" + (if (usd) " · USD: ${money(transfers("USD"), "USD")}" else "") +
             (if (note.isNotBlank()) "\nNota: ${note.trim()}" else "") +
-            "\n\nAl confirmar: el turno queda en el historial, ya no se vende ni se gasta en él y tu sesión se cierra automáticamente. El siguiente empleado tendrá que entrar con su propio PIN.",
+            "\n\nAl confirmar: el inventario se ajusta al conteo (las diferencias quedan registradas), el turno queda en el historial y tu sesión se cierra automáticamente.",
         confirmLabel = "Sí, cerrar y salir",
         danger = diffCup != 0L || diffUsd != 0L,
         onDismiss = { confirmClose = false },
         onConfirm = {
             confirmClose = false
             scope.launch {
+                val now = System.currentTimeMillis()
+                // Ajustes al conteo: cada diferencia queda como movimiento de stock, con el nombre de quien cerró.
+                val adjustments = products.mapNotNull { p ->
+                    val target = counts?.get(p.id) ?: p.stock
+                    val d = target - p.stock
+                    if (abs(d) < 1e-9) null
+                    else StockMove(productId = p.id, productName = p.name, employeeId = user.id, employeeName = user.name,
+                        createdAt = now, delta = d, reason = "Conteo de cierre")
+                }
+                dao.applyStockMoves(adjustments, now, user.id)
                 val closed = shift.copy(
-                    closedAt = System.currentTimeMillis(), countedCupCents = parseMoney(countedCup), countedUsdCents = parseMoney(countedUsd),
+                    closedAt = now, countedCupCents = parseMoney(countedCup), countedUsdCents = parseMoney(countedUsd),
                     expectedCupCents = expCup, expectedUsdCents = expUsd, transferCupCents = transfers("CUP"), transferUsdCents = transfers("USD"),
-                    note = note.trim(), closedBy = user.id
+                    note = note.trim(), closedBy = user.id,
+                    ipvEntriesCents = ipvEntries, ipvSalesCents = ipvSales,
+                    ipvTheoreticalCents = shift.ipvOpenCents + ipvEntries - ipvSales,
+                    ipvCountedCents = ipvCounted ?: 0L
                 )
                 dao.updateShift(closed)
                 say("Turno cerrado. Diferencia CUP: ${money(diffCup)}.")
@@ -1788,7 +1985,7 @@ private fun CashScreen(
     )
     if (shift != null && confirmShare) ConfirmDialog(
         title = "¿Compartir el resumen?",
-        body = "Se abrirá WhatsApp u otra app para enviar el cierre de ${shift.employeeName}: ventas, esperado, contado, diferencia y transferencias. Revisa que los montos contados sean los correctos antes de enviarlo.",
+        body = "Se abrirá WhatsApp u otra app para enviar el cierre de ${shift.employeeName}: ventas, esperado, contado, diferencia, IPV y transferencias. Revisa que los montos contados sean los correctos antes de enviarlo.",
         confirmLabel = "Sí, compartir",
         onDismiss = { confirmShare = false },
         onConfirm = {
@@ -1799,6 +1996,7 @@ private fun CashScreen(
                     "Efectivo esperado CUP: ${money(expCup)}\nEfectivo contado CUP: ${money(parseMoney(countedCup))}\nDiferencia CUP: ${money(diffCup)}\n" +
                     "Transferencias CUP: ${money(transfers("CUP"))}\n" +
                     (if (usd) "Efectivo esperado USD: ${money(expUsd, "USD")}\nEfectivo contado USD: ${money(parseMoney(countedUsd), "USD")}\nDiferencia USD: ${money(diffUsd, "USD")}\n" else "") +
+                    "IPV inicial: ${money(shift.ipvOpenCents)} · teórico: ${money(shift.ipvOpenCents + ipvEntries - ipvSales)} · contado: ${money(ipvCounted ?: 0L)}\n" +
                     if (note.isNotBlank()) "Nota: $note" else ""
             )
         }
@@ -1815,7 +2013,9 @@ private fun CashScreen(
             scope.launch {
                 val opened = dao.openShiftIfNone(Shift(
                     employeeId = user.id, employeeName = user.name,
-                    openingCupCents = parseMoney(openingCup), openingUsdCents = if (usd) parseMoney(openingUsd) else 0L
+                    openingCupCents = parseMoney(openingCup), openingUsdCents = if (usd) parseMoney(openingUsd) else 0L,
+                    // IPV inicial: stock actual × precio de venta, al abrir.
+                    ipvOpenCents = ipvOf(products)
                 ))
                 say(if (opened) "Turno abierto para ${user.name}." else "Ya hay un turno abierto. Ciérralo antes de abrir otro.")
             }
@@ -1890,7 +2090,7 @@ private fun SettingsScreen(employees: List<Employee>, settings: List<AppSetting>
                     Avatar(employee.name, selected = employee.id == user.id)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(employee.name + if (employee.id == user.id) " (tú)" else "", fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(employee.name + if (employee.id == user.id) " (tú)" else "", fontWeight = FontWeight.Bold, color = Ink)
                         Spacer(Modifier.height(4.dp))
                         if (isOwnerRow) Pill("Dueño · acceso total", fg = Night, bg = MangoSoft, icon = Icons.Filled.Star)
                         else Pill("Dependiente", fg = Muted, bg = Track, icon = Icons.Filled.Person)
